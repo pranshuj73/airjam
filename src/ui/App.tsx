@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  cycleBank, cycleFocus, engineIfStarted, padDown, padUp, queueScene, setBpm, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
+  cycleBank, cycleFocus, engineIfStarted, padDown, padUp, queueScene, setBpm, startAudio, syncKeyToVibe, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, padForCode } from '../keymap';
@@ -95,10 +95,10 @@ function Header() {
       </div>
       <div className="tw">
         <label title="Opt-in: curated chords that always sound good, safe gesture ranges">
-          <input type="checkbox" checked={prefs.trainingWheels} onChange={(e) => updatePrefs({ trainingWheels: e.target.checked })} /> Training wheels
+          <input type="checkbox" checked={prefs.trainingWheels} onChange={(e) => { updatePrefs({ trainingWheels: e.target.checked }); syncKeyToVibe(); }} /> Training wheels
         </label>
         {prefs.trainingWheels && (
-          <select value={prefs.vibe} onChange={(e) => { updatePrefs({ vibe: +e.target.value }); setBpm(VIBES[+e.target.value].bpm); }} aria-label="Vibe">
+          <select value={prefs.vibe} onChange={(e) => { updatePrefs({ vibe: +e.target.value }); setBpm(VIBES[+e.target.value].bpm); syncKeyToVibe(); }} aria-label="Vibe">
             {VIBES.map((v, i) => <option key={v.name} value={i}>{v.name}</option>)}
           </select>
         )}

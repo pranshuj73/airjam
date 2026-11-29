@@ -1,0 +1,81 @@
+# airjam
+
+A browser pad instrument you play from your computer keyboard. Build a track in **Record mode**, then perform over it with your hands in **Live mode**: the webcam tracks your hands, and gestures ride volume, filter, pitch, chords and FX like a DJ.
+
+Design decisions live on the [wayfinder map](https://github.com/pranshuj73/airjam/issues/1). The full spec is in [docs/spec.md](docs/spec.md), and vocabulary is in [GLOSSARY.md](GLOSSARY.md).
+
+## Run it
+
+```sh
+pnpm install
+pnpm dev        # http://localhost:5173
+pnpm test       # unit tests
+pnpm build      # production build in dist/
+```
+
+Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads feel laggy, see the latency notes in [docs/research/browser-audio-latency.md](docs/research/browser-audio-latency.md). For example, launch the browser with `PIPEWIRE_LATENCY=128/48000`.
+
+## Playing
+
+| Keys | Action |
+|---|---|
+| `1 2 3 4 / Q W E R / A S D F / Z X C V` | left grid pads |
+| `7 8 9 0 / U I O P / J K L ; / M , . /` | right grid pads |
+| `Tab` | switch active grid |
+| `-` / `=` | previous / next bank (kit) on the active grid |
+| `Space` | play / stop |
+| `Enter` | record a new layer (1-bar count-in when stopped) / stop recording |
+| `Backspace` | undo last layer |
+| `←` / `→` | queue previous / next scene (launches at the end of the loop) |
+| `G` | cycle gesture focus: master → left grid → right grid → each layer |
+
+- **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords from a key and scale) or *note mode* (single scale notes). Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
+- **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
+- **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume and quantize controls.
+- **Training wheels** (top bar): an opt-in mode for non-musicians. Melodic pads hold curated chords from a *vibe* (happy, chill, dark, hype, dreamy, groovy), so every combination sounds good. Gestures are kept in safe ranges.
+
+## Live mode gestures
+
+Switch to **Live mode** and press **Start camera**.
+
+| Left hand (fingers up) | Parameter |
+|---|---|
+| 1 | volume |
+| 2 | filter |
+| 3 | pitch (±12 semitones; octaves and fifths only with training wheels) |
+| 4 | chord / key (transposes on the next bar; with training wheels it swaps the vibe) |
+| 5 | reverb + delay |
+| fist | release |
+
+With the **right hand**, pinch thumb and index finger to grab the parameter, then move up or down to change it. Release the pinch to let go. **One-hand mode** frees your left hand for the pads: the right hand both picks the parameter (finger count) and sets it (pinch-drag). If left and right come out reversed on your camera, tick **Swap hands**.
+
+## Saving and export
+
+- The project autosaves in the browser (IndexedDB). There is one working project.
+- File → **Export project (.airjam)** saves a zip with the project and your imported audio. **Open project** loads one, after asking whether to export the current project first.
+- Audio export:
+  - **Export track (WAV)**: every scene in order, offline render.
+  - **Export scene WAV** and **Export stems** (one WAV per layer).
+  - **Record performance** in Live mode (WebM, gestures included).
+
+## Layout
+
+```
+src/
+  audio/engine.ts   buses, voices, choke groups (plain Web Audio)
+  audio/synth.ts    built-in drum kits + instruments, rendered offline
+  audio/chops.ts    chop slicing, waveform peaks
+  theory.ts         chord/note sets, training-wheels vibes (tonal.js)
+  kits.ts           default kits, pad content
+  controller.ts     pads, looper/scenes, live parameters
+  gestures.ts       MediaPipe hand tracking → parameter selection and value
+  export.ts         WAV render, stems, live recording, .airjam bundles
+  store.ts          state + IndexedDB autosave
+  ui/               React components
+spikes/             throwaway latency and hand-tracking test pages (./serve.sh)
+```
+
+## Not yet done
+
+- Built-in kits are synthesized. The CC0 sample sets from [the sample research](docs/research/cc0-sample-sources.md) (VCSL, Virtuosity Drums, Karoryfer…) are not bundled yet. Check each license before adding them.
+- Hand-tracking thresholds (150ms finger hold, pinch distances, drag gain) are untested on real hardware. See [#11](https://github.com/pranshuj73/airjam/issues/11).

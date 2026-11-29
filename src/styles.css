@@ -70,10 +70,12 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
 .grids { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
 @media (max-width: 700px) { .grids { grid-template-columns: 1fr; } }
+.grid-panel, .side, .panel { min-width: 0; }
 .side { display: flex; flex-direction: column; gap: 16px; }
 .panel, .grid-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
 .grid-panel { transition: border-color 0.15s; }
 .grid-panel.active { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+.grid-panel header select { min-width: 0; max-width: 60%; }
 .grid-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
 .grid-name { font-weight: 600; }
 .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -111,7 +113,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .loop-pos { position: absolute; inset: 0 auto 0 0; background: var(--acc); opacity: 0.7; }
 .loop-bar span { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.layers li { display: flex; align-items: center; gap: 4px; background: var(--panel-2); border-radius: 6px; padding: 4px 6px; border: 1px solid transparent; }
+.layers li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: var(--panel-2); border-radius: 6px; padding: 4px 6px; border: 1px solid transparent; }
 .layers li.focused { border-color: var(--acc-2); }
 .layers .lname { width: 84px; background: none; border: 0; }
 .layers .events { color: var(--mut); font-size: 11px; width: 48px; }

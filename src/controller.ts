@@ -368,6 +368,12 @@ export const pitchSemis = (v: number) => {
   return store.get().prefs.trainingWheels ? snapSafePitch(st) : st;
 };
 export const keySemis = (v: number) => Math.round((v - 0.5) * 12);
+/** Point the chord/key meter at the current vibe (training wheels). */
+export function syncKeyToVibe() {
+  const v = (store.get().prefs.vibe + 0.5) / VIBES.length;
+  updateUi((u) => ({ live: { ...u.live, key: v } }));
+}
+
 export const vibeIndex = (v: number) => Math.min(VIBES.length - 1, Math.floor(v * VIBES.length));
 
 let keyTimer: ReturnType<typeof setTimeout> | undefined;

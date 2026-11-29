@@ -133,7 +133,7 @@ export function trainingSet(vibe: Vibe): PadChord[] {
   const midi = voiceRows(symbols).map((m, i) => (i >= 12 ? m.map((n) => n + 12) : m));
   return symbols.map((symbol, i) => ({
     symbol,
-    label: `${roman(prog[i % 4].degree, Mode.triads(vibe.scale, vibe.tonic)[prog[i % 4].degree])}${i >= 12 ? '↑' : ''}`,
+    label: `${roman(prog[i % 4].degree, Mode.triads(vibe.scale, vibe.tonic)[prog[i % 4].degree])}${['', '7', i % 2 ? 'sus2' : 'add9', '↑'][Math.floor(i / 4)]}`,
     midi: midi[i],
   }));
 }
