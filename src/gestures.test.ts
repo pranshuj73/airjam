@@ -3,18 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./controller', () => ({ setLive: vi.fn() }));
 vi.mock('idb-keyval', () => ({ get: vi.fn(async () => undefined), set: vi.fn(async () => {}) }));
 
-const { Grabber, OneEuro, Selector } = await import('./gestures');
+const { Intensity, OneEuro, Selector, openness } = await import('./gestures');
 
 type P = { x: number; y: number; z: number; visibility: number };
 const pt = (x: number, y: number): P => ({ x, y, z: 0, visibility: 1 });
 
-/** Fake hand: wrist at (0.5, 0.8), middle MCP 0.2 above; thumb/index tips at `gap` apart, at height y. */
-function hand(gap: number, y: number): P[] {
+/** Fake hand: wrist (0.5, 0.9), knuckles 0.2 above; fingertips `ext` × knuckle distance from the wrist. */
+function hand(ext: number): P[] {
   const lm = Array.from({ length: 21 }, () => pt(0.5, 0.7));
-  lm[0] = pt(0.5, 0.8);
-  lm[9] = pt(0.5, 0.6);
-  lm[4] = pt(0.5 - gap / 2, y);
-  lm[8] = pt(0.5 + gap / 2, y);
+  lm[0] = pt(0.5, 0.9);
+  for (const [tip, mcp] of [[8, 5], [12, 9], [16, 13], [20, 17]]) { lm[mcp] = pt(0.5, 0.7); lm[tip] = pt(0.5, 0.9 - 0.2 * ext); }
   return lm;
 }
 
@@ -41,23 +39,25 @@ describe('Selector', () => {
   });
 });
 
-describe('Grabber', () => {
-  it('is relative: grabbing does not jump the value', () => {
-    const g = new Grabber();
-    const cur = () => 0.4;
-    expect(g.update(hand(0.02, 0.5), 0, 'volume', cur)).toBeCloseTo(0.4);
+describe('openness', () => {
+  it('fist is 0, open palm is 1', () => {
+    expect(openness(hand(0.9))).toBe(0);
+    expect(openness(hand(2))).toBe(1);
+    const half = openness(hand(1.45));
+    expect(half).toBeGreaterThan(0.4);
+    expect(half).toBeLessThan(0.6);
   });
-  it('moving up raises the value', () => {
-    const g = new Grabber();
-    const cur = () => 0.4;
-    g.update(hand(0.02, 0.5), 0, 'volume', cur);
+});
+
+describe('Intensity', () => {
+  it('tracks openness absolutely, and is null with no hand', () => {
+    const i = new Intensity();
+    expect(i.update(null, 0)).toBe(null);
     let v = 0;
-    for (let t = 16; t < 1000; t += 16) v = g.update(hand(0.02, 0.4), t, 'volume', cur)!;
-    expect(v).toBeGreaterThan(0.55);
-  });
-  it('an open hand is not a grab', () => {
-    const g = new Grabber();
-    expect(g.update(hand(0.2, 0.5), 0, 'volume', () => 0.4)).toBe(null);
+    for (let t = 0; t < 1000; t += 16) v = i.update(hand(2), t)!;
+    expect(v).toBeGreaterThan(0.95);
+    for (let t = 1000; t < 2000; t += 16) v = i.update(hand(0.9), t)!;
+    expect(v).toBeLessThan(0.05);
   });
 });
 

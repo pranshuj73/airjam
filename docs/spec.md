@@ -108,8 +108,8 @@ airjam is a browser app. **Phase 1** is a keyboard pad instrument with a loop re
   | fist | release (the value is kept) |
 
   A count must hold for ~150ms before it registers (hysteresis). ⚠️ The threshold gets tuned from #11.
-- **Value hand** (right hand): relative pinch-to-grab. Pinch, then move up or down to nudge from the current value, and release to let go. Smoothed with a 1€ filter, and values never jump.
-- **One-hand mode** (toggle): the left hand plays pads. The right hand both selects (finger count) and sets (pinch-drag).
+- **Value hand** (right hand): absolute hand openness. A closed fist is 0 and an open palm is full intensity, smoothed with a 1€ filter. *(Changed from pinch-drag at the user's request after trying v1.)*
+- **One-hand mode** (toggle): the left hand plays pads. The parameter is picked with `T` / `Y` (or a click), and the right hand's openness sets it.
 - **Target**: the master mix by default. A key can focus the active grid or one layer.
 - Expected motion-to-sound latency is ~30–60ms (#4). That's fine for continuous controls, and gestures never trigger pads. ⚠️ Confirm from #11.
 - Hand tracking runs on the main thread (`detectForVideo` is synchronous). Audio scheduling must not depend on main-thread timing.

@@ -28,6 +28,7 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 | `Backspace` | undo last layer |
 | `←` / `→` | queue previous / next scene (launches at the end of the loop) |
 | `G` | cycle gesture focus: master → left grid → right grid → each layer |
+| `T` / `Y` | previous / next live parameter (one-hand mode) |
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords from a key and scale) or *note mode* (single scale notes). Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
 - **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
@@ -47,7 +48,7 @@ Switch to **Live mode** and press **Start camera**.
 | 5 | reverb + delay |
 | fist | release |
 
-With the **right hand**, pinch thumb and index finger to grab the parameter, then move up or down to change it. Release the pinch to let go. **One-hand mode** frees your left hand for the pads: the right hand both picks the parameter (finger count) and sets it (pinch-drag). If left and right come out reversed on your camera, tick **Swap hands**.
+The **right hand** sets the selected parameter by how open it is: a closed fist is 0 and a flat open palm is full intensity. **One-hand mode** frees your left hand for the pads: pick the parameter with `T` / `Y` (or click it), and the right hand sets it the same way. The camera view is not mirrored. If left and right come out reversed, tick **Swap hands**.
 
 ## Saving and export
 
@@ -78,4 +79,4 @@ spikes/             throwaway latency and hand-tracking test pages (./serve.sh)
 ## Not yet done
 
 - Built-in kits are synthesized. The CC0 sample sets from [the sample research](docs/research/cc0-sample-sources.md) (VCSL, Virtuosity Drums, Karoryfer…) are not bundled yet. Check each license before adding them.
-- Hand-tracking thresholds (150ms finger hold, pinch distances, drag gain) are untested on real hardware. See [#11](https://github.com/pranshuj73/airjam/issues/11).
+- Hand-tracking thresholds (150ms finger hold, fist/open-palm ratios `CLOSED_RATIO` / `OPEN_RATIO`) are untested on real hardware. See [#11](https://github.com/pranshuj73/airjam/issues/11).

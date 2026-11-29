@@ -1,5 +1,6 @@
 // Phase 2 gesture control (#7): left-hand finger count selects a parameter,
-// right-hand pinch-drag nudges its value. One-hand mode does both on the right hand.
+// right-hand openness sets its value (fist = 0, open palm = full).
+// One-hand mode: the parameter is picked with keys (T / Y), the hand only sets the value.
 import type { HandLandmarker, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { setLive } from './controller';
 import { store, updateUi } from './store';
@@ -8,8 +9,9 @@ import { LIVE_PARAMS, type LiveParam } from './types';
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const HOLD_MS = 150; // finger count must be stable this long
-const PINCH_ON = 0.3, PINCH_OFF = 0.45; // pinch hysteresis (relative to hand size)
-const DRAG_GAIN = 2; // full value range ≈ half the frame height
+// fingertip-to-wrist distance relative to knuckle-to-wrist distance
+const CLOSED_RATIO = 1.05; // ≈ fist
+const OPEN_RATIO = 1.85; // ≈ flat open palm
 
 /** 1€ filter for jitter-free continuous input. */
 export class OneEuro {
@@ -39,7 +41,13 @@ export function fingerCount(lm: NormalizedLandmark[]): number {
   return n;
 }
 
-export const pinchAmount = (lm: NormalizedLandmark[]) => dist(lm[4], lm[8]) / dist(lm[0], lm[9]);
+/** How open the hand is: 0 = closed fist, 1 = open palm. */
+export function openness(lm: NormalizedLandmark[]): number {
+  let sum = 0;
+  for (const [tip, mcp] of [[8, 5], [12, 9], [16, 13], [20, 17]]) sum += dist(lm[tip], lm[0]) / Math.max(1e-6, dist(lm[mcp], lm[0]));
+  const ratio = sum / 4;
+  return Math.min(1, Math.max(0, (ratio - CLOSED_RATIO) / (OPEN_RATIO - CLOSED_RATIO)));
+}
 
 /** Selector state machine with hysteresis: a count must hold for HOLD_MS. */
 export class Selector {
@@ -56,20 +64,12 @@ export class Selector {
   }
 }
 
-/** Relative pinch-to-grab: no jumps when grabbing or switching parameter. */
-export class Grabber {
-  grabbing = false;
-  private y0 = 0;
-  private v0 = 0;
-  private yf = new OneEuro();
-  update(lm: NormalizedLandmark[] | null, now: number, param: LiveParam | null, current: (p: LiveParam) => number): number | null {
-    if (!lm || !param) { this.grabbing = false; this.yf.reset(); return null; }
-    const p = pinchAmount(lm);
-    const y = this.yf.filter((lm[4].y + lm[8].y) / 2, now);
-    const pinched = this.grabbing ? p < PINCH_OFF : p < PINCH_ON;
-    if (pinched && !this.grabbing) { this.grabbing = true; this.y0 = y; this.v0 = current(param); }
-    if (!pinched) { this.grabbing = false; return null; }
-    return this.v0 + (this.y0 - y) * DRAG_GAIN;
+/** Value hand: smoothed openness, absolute (fist = 0, open palm = 1). */
+export class Intensity {
+  private f = new OneEuro(1.0, 0.05);
+  update(lm: NormalizedLandmark[] | null, now: number): number | null {
+    if (!lm) { this.f.reset(); return null; }
+    return Math.min(1, Math.max(0, this.f.filter(openness(lm), now)));
   }
 }
 
@@ -112,7 +112,7 @@ export function stopCamera() {
 
 function loop(video: HTMLVideoElement) {
   const selector = new Selector();
-  const grabber = new Grabber();
+  const intensity = new Intensity();
   let lastT = -1, frames = 0, fpsT = performance.now();
   const step = () => {
     if (!landmarker) return;
@@ -131,11 +131,13 @@ function loop(video: HTMLVideoElement) {
       });
       lastHands = { left, right };
       const { prefs, ui } = store.get();
-      const selHand = prefs.oneHandMode ? right : left;
-      // in one-hand mode, a pinch means "adjust", so don't read the finger count mid-grab
-      const sel = prefs.oneHandMode && grabber.grabbing ? selector.selected : selector.update(selHand ? fingerCount(selHand) : 0, now);
-      if (sel !== ui.liveSelected) updateUi({ liveSelected: sel });
-      const v = grabber.update(right, now, sel, (p) => store.get().ui.live[p]);
+      let sel: LiveParam | null;
+      if (prefs.oneHandMode) sel = ui.liveSelected; // picked with keys / clicks
+      else {
+        sel = selector.update(left ? fingerCount(left) : 0, now);
+        if (sel !== ui.liveSelected) updateUi({ liveSelected: sel });
+      }
+      const v = intensity.update(right, now);
       if (v !== null && sel) setLive(sel, v);
     }
     if (now - fpsT > 1000) {

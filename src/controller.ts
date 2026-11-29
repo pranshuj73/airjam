@@ -6,6 +6,7 @@ import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
 import { currentScene, sampleKey, store, toast, updatePrefs, updateProject, updateScene, updateUi } from './store';
 import { snapSafePitch, VIBES } from './theory';
+import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
 
 let engine: Engine | null = null;
@@ -423,6 +424,12 @@ function applyAllLive() {
   e.graph.master.set('volume', live.volume, 0);
   e.graph.master.set('filter', live.filter, 0);
   e.graph.master.set('fx', live.fx, 0);
+}
+
+export function cycleLiveParam(dir: 1 | -1) {
+  const cur = store.get().ui.liveSelected;
+  const i = cur ? LIVE_PARAMS.indexOf(cur) : dir > 0 ? -1 : LIVE_PARAMS.length;
+  updateUi({ liveSelected: LIVE_PARAMS[(i + dir + LIVE_PARAMS.length) % LIVE_PARAMS.length] });
 }
 
 export function cycleFocus() {

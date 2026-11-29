@@ -121,7 +121,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .layers button { padding: 2px 7px; }
 
 .live .cam { position: relative; aspect-ratio: 4/3; background: var(--wave-bg); border-radius: 8px; overflow: hidden; }
-.live video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.live video { width: 100%; height: 100%; object-fit: cover; }
 .live video.hidden { display: none; }
 .live .overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); padding: 12px; text-align: center; }
@@ -145,3 +145,4 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 
 .keys-help { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--mut); font-size: 12px; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; z-index: 30; }
+.meters .pname { cursor: pointer; }

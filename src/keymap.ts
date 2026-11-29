@@ -29,8 +29,10 @@ export const CONTROL_KEYS = {
   ArrowLeft: 'queue previous scene',
   ArrowRight: 'queue next scene',
   KeyG: 'cycle gesture focus (master → grid → layers)',
+  KeyT: 'previous live parameter (one-hand mode)',
+  KeyY: 'next live parameter (one-hand mode)',
 } as const;
 
 export const CONTROL_LABELS: Record<keyof typeof CONTROL_KEYS, string> = {
-  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G',
+  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y',
 };

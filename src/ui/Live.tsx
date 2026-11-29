@@ -31,7 +31,7 @@ export function Live() {
         for (const [hand, color] of [[lastHands.left, '#f5b942'], [lastHands.right, '#5cc8ff']] as const) {
           if (!hand) continue;
           g.fillStyle = color;
-          for (const p of hand) { g.beginPath(); g.arc((1 - p.x) * c.width, p.y * c.height, 3.5, 0, 7); g.fill(); }
+          for (const p of hand) { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, 3.5, 0, 7); g.fill(); }
         }
       }
       raf = requestAnimationFrame(draw);
@@ -81,8 +81,8 @@ export function Live() {
       </div>
       <p className="hint">
         {prefs.oneHandMode
-          ? 'Right hand: hold up 1–5 fingers to pick a parameter, then pinch and move up or down to change it. Left hand plays pads.'
-          : 'Left hand: hold up 1–5 fingers to pick a parameter (fist releases it). Right hand: pinch and move up or down to change it.'}
+          ? 'Pick a parameter with T / Y (or click it). Right hand sets it: fist = 0, open palm = full. Left hand plays pads.'
+          : 'Left hand: hold up 1–5 fingers to pick a parameter (fist releases it). Right hand sets it: fist = 0, open palm = full.'}
       </p>
 
       <div className="row">
@@ -94,7 +94,7 @@ export function Live() {
         {LIVE_PARAMS.map((p, i) => (
           <li key={p} className={ui.liveSelected === p ? 'selected' : ''}>
             <span className="fingers">{i + 1}</span>
-            <span className="pname">{NAMES[p]}</span>
+            <span className="pname" onClick={() => updateUi({ liveSelected: ui.liveSelected === p ? null : p })} role="button">{NAMES[p]}</span>
             <input type="range" min={0} max={1} step={0.001} value={ui.live[p]} onChange={(e) => setLive(p, +e.target.value)} aria-label={NAMES[p]} />
             <span className="pval">{display(p, ui.live[p])}</span>
           </li>
