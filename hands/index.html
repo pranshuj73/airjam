@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>airjam hand spike</title>
+<style>
+  :root { color-scheme: dark; --bg:#111; --fg:#eee; --mut:#999; --acc:#6cf; --warn:#f96; }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif; margin:16px; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; }
+  .stage { position:relative; width:640px; max-width:100%; }
+  video, canvas { width:100%; transform:scaleX(-1); border-radius:8px; }
+  canvas { position:absolute; inset:0; }
+  .panel { min-width:280px; flex:1; }
+  .big { font-size:26px; color:var(--acc); } .mut { color:var(--mut); } .warn { color:var(--warn); }
+  button { font:inherit; padding:6px 12px; margin:4px 4px 4px 0; }
+  .bar { height:14px; background:#333; border-radius:7px; overflow:hidden; } .bar > div { height:100%; background:var(--acc); width:0; }
+  table td { padding:2px 10px 2px 0; }
+</style>
+</head>
+<body>
+<h1 style="font-size:20px">airjam: hand tracking + audio spike</h1>
+<p class="mut">Throwaway page for ticket #11. The left hand's finger count (1–5) selects a parameter (150ms hysteresis, fist releases it). With the right hand, pinch and move up or down to nudge the value. A drum and chord loop plays so you can hear jitter and audio glitches.</p>
+<button id="go">Start camera + audio</button>
+<label><input type="checkbox" id="swap"> swap hands</label>
+<label><input type="checkbox" id="gpu" checked> GPU delegate</label>
+<div class="wrap">
+  <div class="stage"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
+  <div class="panel">
+    <table>
+      <tr><td>Detection fps</td><td id="fps" class="big">–</td></tr>
+      <tr><td>detectForVideo ms</td><td id="det">–</td></tr>
+      <tr><td>Main-thread stalls &gt;50ms</td><td id="stalls">0</td></tr>
+      <tr><td>Audio clock drift</td><td id="drift">–</td></tr>
+      <tr><td>Left raw count</td><td id="raw">–</td></tr>
+      <tr><td>Selected param</td><td id="param" class="big">–</td></tr>
+      <tr><td>Count flips / s (raw)</td><td id="flips">–</td></tr>
+      <tr><td>Right pinch</td><td id="pinch">–</td></tr>
+    </table>
+    <div id="bars"></div>
+    <p class="mut">Things to note in the ticket: steady fps, whether the selected param ever flickers, whether pinch-drag feels smooth or laggy, and any audible clicks or dropouts.</p>
+  </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+const $ = id => document.getElementById(id);
+const PARAMS = ['volume', 'filter', 'pitch', 'chord/key', 'fx'];
+const values = { volume: 0.8, filter: 0.7, pitch: 0.5, 'chord/key': 0, fx: 0.2 };
+$('bars').innerHTML = PARAMS.map(p => `<div>${p}<div class="bar"><div id="b-${p.replace('/', '')}"></div></div></div>`).join('');
+
+// ---------- 1€ filter ----------
+class OneEuro {
+  constructor(minCutoff = 1.2, beta = 0.02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff }); this.x = null; this.dx = 0; this.t = null; }
+  alpha(cut, dt) { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
+  f(x, t) {
+    if (this.x === null) { this.x = x; this.t = t; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    const dx = (x - this.x) / dt;
+    this.dx += this.alpha(this.dCutoff, dt) * (dx - this.dx);
+    const cut = this.minCutoff + this.beta * Math.abs(this.dx);
+    this.x += this.alpha(cut, dt) * (x - this.x);
+    return this.x;
+  }
+}
+
+// ---------- audio: loop + master chain ----------
+let ctx, master, filter, fxSend, transpose = 0;
+function startAudio() {
+  ctx = new AudioContext({ latencyHint: 'interactive' });
+  master = ctx.createGain(); filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
+  const delay = ctx.createDelay(1); delay.delayTime.value = 0.375; const fb = ctx.createGain(); fb.gain.value = 0.4;
+  fxSend = ctx.createGain(); fxSend.gain.value = 0.2;
+  filter.connect(master); master.connect(ctx.destination);
+  filter.connect(fxSend); fxSend.connect(delay); delay.connect(fb).connect(delay); delay.connect(master);
+  const bpm = 100, step = 60 / bpm / 4; let next = ctx.currentTime + 0.1, i = 0;
+  const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am F C G
+  const hz = m => 440 * Math.pow(2, (m - 69 + transpose) / 12);
+  const noise = (() => { const b = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate), d = b.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1; return b; })();
+  setInterval(() => {
+    while (next < ctx.currentTime + 0.12) {
+      const s = i % 16;
+      if (s % 4 === 0) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(120, next); o.frequency.exponentialRampToValueAtTime(40, next + 0.12); g.gain.setValueAtTime(1, next); g.gain.exponentialRampToValueAtTime(0.001, next + 0.2); o.connect(g).connect(filter); o.start(next); o.stop(next + 0.25); }
+      if (s % 2 === 0) { const n = ctx.createBufferSource(), g = ctx.createGain(), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000; n.buffer = noise; g.gain.setValueAtTime(0.25, next); g.gain.exponentialRampToValueAtTime(0.001, next + 0.04); n.connect(hp).connect(g).connect(filter); n.start(next); }
+      if (s === 0 || s === 8) { const ch = chords[Math.floor(i / 16) % 4]; for (const m of ch) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(m); g.gain.setValueAtTime(0.0001, next); g.gain.linearRampToValueAtTime(0.06, next + 0.02); g.gain.exponentialRampToValueAtTime(0.001, next + step * 7.5); o.connect(g).connect(filter); o.start(next); o.stop(next + step * 8); } }
+      next += step; i++;
+    }
+  }, 25);
+  // drift monitor: audio clock vs wall clock
+  let a0 = ctx.currentTime, p0 = performance.now();
+  setInterval(() => { const d = (ctx.currentTime - a0) * 1000 - (performance.now() - p0); $('drift').textContent = d.toFixed(1) + 'ms'; $('drift').className = Math.abs(d) > 30 ? 'warn' : ''; }, 1000);
+}
+function applyParams() {
+  const t = ctx.currentTime;
+  master.gain.setTargetAtTime(values.volume, t, 0.02);
+  filter.frequency.setTargetAtTime(80 * Math.pow(250, values.filter), t, 0.02);
+  fxSend.gain.setTargetAtTime(values.fx, t, 0.02);
+  transpose = Math.round((values.pitch - 0.5) * 24) + Math.round(values['chord/key'] * 11);
+  for (const p of PARAMS) $('b-' + p.replace('/', '')).style.width = (values[p] * 100) + '%';
+}
+
+// ---------- hand features ----------
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function fingerCount(lm) {
+  const size = dist(lm[0], lm[9]);
+  let n = 0;
+  for (const [tip, pip] of [[8, 6], [12, 10], [16, 14], [20, 18]]) if (dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.1) n++;
+  if (dist(lm[4], lm[17]) > size * 1.0 && dist(lm[4], lm[5]) > size * 0.45) n++; // thumb out
+  return n;
+}
+const pinchAmt = lm => dist(lm[4], lm[8]) / dist(lm[0], lm[9]);
+
+// ---------- state machines ----------
+let selected = null, candidate = null, candSince = 0, lastRaw = null, flips = [];
+function updateSelector(n, now) {
+  if (n !== lastRaw) { flips.push(now); lastRaw = n; }
+  flips = flips.filter(t => now - t < 1000); $('flips').textContent = flips.length;
+  $('raw').textContent = n;
+  if (n !== candidate) { candidate = n; candSince = now; }
+  if (now - candSince >= 150) selected = candidate === 0 ? null : PARAMS[candidate - 1] ?? selected;
+  $('param').textContent = selected ?? '(released)';
+}
+const yFilt = new OneEuro(); let grabbing = false, grabY = 0, grabVal = 0;
+function updateValue(lm, now) {
+  const p = pinchAmt(lm), y = yFilt.f(lm[8].y, now);
+  const isPinch = grabbing ? p < 0.45 : p < 0.3; // hysteresis
+  $('pinch').textContent = `${p.toFixed(2)} ${isPinch ? '● grab' : ''}`;
+  if (isPinch && !grabbing && selected) { grabbing = true; grabY = y; grabVal = values[selected]; }
+  if (!isPinch) grabbing = false;
+  if (grabbing && selected) { values[selected] = Math.min(1, Math.max(0, grabVal + (grabY - y) * 2)); applyParams(); }
+}
+
+// ---------- main ----------
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  startAudio(); applyParams();
+  const video = $('v');
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+  await video.play();
+  const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const lmk = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: $('gpu').checked ? 'GPU' : 'CPU' },
+    runningMode: 'VIDEO', numHands: 2,
+  });
+  const c = $('c'), g = c.getContext('2d'); c.width = 640; c.height = 480;
+  let frames = 0, fpsT = performance.now(), lastFrame = performance.now(), stalls = 0, detSum = 0, lastVT = -1;
+  const loop = () => {
+    const now = performance.now();
+    if (now - lastFrame > 50) { stalls++; $('stalls').textContent = stalls; }
+    lastFrame = now;
+    if (video.currentTime !== lastVT) {
+      lastVT = video.currentTime;
+      const t0 = performance.now(); const res = lmk.detectForVideo(video, now); detSum += performance.now() - t0; frames++;
+      g.clearRect(0, 0, 640, 480);
+      let left = null, right = null;
+      res.landmarks.forEach((lm, k) => {
+        // MediaPipe labels assume a mirrored image; the raw (unmirrored) webcam frame flips them
+        let label = res.handedness[k][0].categoryName === 'Left' ? 'right' : 'left';
+        if ($('swap').checked) label = label === 'left' ? 'right' : 'left';
+        if (label === 'left') left = lm; else right = lm;
+        g.fillStyle = label === 'left' ? '#fc6' : '#6cf';
+        for (const p of lm) { g.beginPath(); g.arc(p.x * 640, p.y * 480, 4, 0, 7); g.fill(); }
+      });
+      if (left) updateSelector(fingerCount(left), now); else updateSelector(0, now);
+      if (right) updateValue(right, now); else grabbing = false;
+    }
+    if (now - fpsT > 1000) { $('fps').textContent = (frames * 1000 / (now - fpsT)).toFixed(0); $('det').textContent = (detSum / Math.max(1, frames)).toFixed(1); frames = 0; detSum = 0; fpsT = now; }
+    requestAnimationFrame(loop);
+  };
+  loop();
+};
+</script>
+</body>
+</html>
