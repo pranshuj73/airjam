@@ -48,7 +48,7 @@ Switch to **Live mode** and press **Start camera**.
 | 5 | reverb + delay |
 | fist | release |
 
-The **right hand** sets the selected parameter by how open it is: a closed fist is 0 and a flat open palm is full intensity. **One-hand mode** frees your left hand for the pads: pick the parameter with `T` / `Y` (or click it), and the right hand sets it the same way. The camera view is not mirrored. If left and right come out reversed, tick **Swap hands**.
+The **right hand** sets the selected parameter by how open it is: a closed fist is 0 and a flat open palm is full intensity. **One-hand mode** frees your left hand for the pads: pick the parameter with `T` / `Y` (or click it), and the right hand sets it the same way. The camera view is mirrored, like a selfie. If left and right come out reversed, tick **Swap hands**.
 
 ## Saving and export
 
