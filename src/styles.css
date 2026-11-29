@@ -93,7 +93,11 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .pad.selected { outline: 2px solid var(--acc-2); outline-offset: 1px; }
 .pad.lit { background: var(--acc); color: #04121a; transform: scale(0.96); }
 .pad.lit .key { color: #04121a; }
-.mode-live .pad.lit { background: var(--rec); color: #fff; box-shadow: 0 0 14px var(--rec); }
+.mode-live .pad { --lit: #ff2d4f; }
+.mode-live .pad:nth-child(n + 5) { --lit: #ff5a6e; }
+.mode-live .pad:nth-child(n + 9) { --lit: #ff8794; }
+.mode-live .pad:nth-child(n + 13) { --lit: #ffb3bb; }
+.mode-live .pad.lit { background: var(--lit); color: #fff; box-shadow: 0 0 14px var(--lit); }
 .mode-live .pad.lit .key { color: #fff; }
 
 .inspector label { margin: 4px 0; }
