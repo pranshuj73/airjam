@@ -31,7 +31,7 @@ export function Live() {
         for (const [hand, color] of [[lastHands.left, '#f5b942'], [lastHands.right, '#5cc8ff']] as const) {
           if (!hand) continue;
           g.fillStyle = color;
-          for (const p of hand) { g.beginPath(); g.arc((1 - p.x) * c.width, p.y * c.height, 3.5, 0, 7); g.fill(); }
+          for (const p of hand) { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, 3.5, 0, 7); g.fill(); }
         }
       }
       raf = requestAnimationFrame(draw);
