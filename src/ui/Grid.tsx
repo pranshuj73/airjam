@@ -1,0 +1,77 @@
+import { useMemo } from 'react';
+import { padDown, padUp } from '../controller';
+import { GRID_LABELS } from '../keymap';
+import { padLabels } from '../kits';
+import { store, updateProject, updateUi, useStore } from '../store';
+import type { GridIndex } from '../types';
+
+export function Grid({ grid }: { grid: GridIndex }) {
+  const project = useStore((s) => s.project);
+  const prefs = useStore((s) => s.prefs);
+  const active = useStore((s) => s.ui.activeGrid === grid);
+  const lit = useStore((s) => s.ui.litPads);
+  const selected = useStore((s) => s.ui.selectedPad);
+  const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
+  const labels = useMemo(
+    () => padLabels(kit, project.chops, { on: prefs.trainingWheels, vibe: prefs.vibe }),
+    [kit, project.chops, prefs.trainingWheels, prefs.vibe],
+  );
+
+  const setKit = (id: string) =>
+    updateProject((p) => {
+      const gridKits = [...p.gridKits] as [string, string];
+      gridKits[grid] = id;
+      return { ...p, gridKits };
+    });
+
+  const onDrop = (pad: number, e: React.DragEvent) => {
+    const chopId = e.dataTransfer.getData('text/airjam-chop');
+    if (!chopId || kit.kind !== 'user') return;
+    e.preventDefault();
+    updateProject((p) => ({
+      ...p,
+      kits: p.kits.map((k) => (k.id === kit.id && k.kind === 'user' ? { ...k, padChops: k.padChops.map((c, i) => (i === pad ? chopId : c === chopId ? null : c)) } : k)),
+    }));
+  };
+
+  return (
+    <section className={`grid-panel ${active ? 'active' : ''}`} onClick={() => updateUi({ activeGrid: grid })}>
+      <header>
+        <span className="grid-name">{grid === 0 ? 'Left grid' : 'Right grid'}</span>
+        <select value={kit.id} onChange={(e) => setKit(e.target.value)} aria-label="Bank">
+          {project.kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+        </select>
+      </header>
+      <div className="pads">
+        {labels.map((label, i) => {
+          const key = `${grid}:${i}`;
+          const sel = selected?.grid === grid && selected.pad === i;
+          const empty = kit.kind === 'user' && !kit.padChops[i];
+          return (
+            <button
+              key={i}
+              className={`pad ${lit.includes(key) ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} kind-${kit.kind}`}
+              onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); padDown(grid, i); }}
+              onPointerUp={() => padUp(grid, i)}
+              onPointerCancel={() => padUp(grid, i)}
+              onDragOver={(e) => kit.kind === 'user' && e.preventDefault()}
+              onDrop={(e) => onDrop(i, e)}
+              tabIndex={-1}
+            >
+              <span className="key">{GRID_LABELS[grid][i]}</span>
+              <span className="label">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export const selectedKitAndPad = () => {
+  const s = store.get();
+  const sp = s.ui.selectedPad;
+  if (!sp) return null;
+  const kit = s.project.kits.find((k) => k.id === s.project.gridKits[sp.grid]);
+  return kit ? { kit, pad: sp.pad } : null;
+};
