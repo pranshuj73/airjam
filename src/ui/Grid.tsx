@@ -10,6 +10,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
   const prefs = useStore((s) => s.prefs);
   const active = useStore((s) => s.ui.activeGrid === grid);
   const lit = useStore((s) => s.ui.litPads);
+  const litBy = useStore((s) => s.ui.litBy);
   const selected = useStore((s) => s.ui.selectedPad);
   const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
   const labels = useMemo(
@@ -57,6 +58,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
               onDragOver={(e) => kit.kind === 'user' && e.preventDefault()}
               onDrop={(e) => onDrop(i, e)}
               tabIndex={-1}
+              style={lit.includes(key) ? layerColor(litBy[key] ?? -1) : undefined}
             >
               <span className="key">{GRID_LABELS[grid][i]}</span>
               <span className="label">{label}</span>
@@ -66,6 +68,20 @@ export function Grid({ grid }: { grid: GridIndex }) {
       </div>
     </section>
   );
+}
+
+/** Live-mode highlight per source: a live key press is red; each recorded layer gets its own shade. */
+export const LAYER_SHADES: [string, string][] = [
+  ['#ff7a45', '#2a0d00'], // layer 1: orange-red
+  ['#ff3d9a', '#fff'], // layer 2: pink
+  ['#ffb3bb', '#3a0710'], // layer 3: rose
+  ['#c4142f', '#fff'], // layer 4: crimson
+  ['#ff9e7a', '#2a0d00'], // layer 5: salmon
+  ['#d94dff', '#fff'], // layer 6: magenta
+];
+function layerColor(by: number): React.CSSProperties {
+  const [bg, fg] = by < 0 ? ['#ff2d4f', '#fff'] : LAYER_SHADES[by % LAYER_SHADES.length];
+  return { ['--lit' as string]: bg, ['--lit-fg' as string]: fg };
 }
 
 export const selectedKitAndPad = () => {

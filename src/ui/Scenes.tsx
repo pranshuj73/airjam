@@ -1,3 +1,4 @@
+import { LAYER_SHADES } from './Grid';
 import { launchScene, loopBeats, redoLayer, setFocus, undoLayer } from '../controller';
 import { exportSceneWav, exportStems } from '../export';
 import { uid } from '../kits';
@@ -77,8 +78,9 @@ export function Scenes() {
       </span></h2>
       {scene.layers.length === 0 && <p className="hint">No layers yet. Press <kbd>Enter</kbd> to record one (1-bar count-in), play pads, then press <kbd>Enter</kbd> again.</p>}
       <ul className="layers">
-        {scene.layers.map((l) => (
+        {scene.layers.map((l, li) => (
           <li key={l.id} className={ui.focus.kind === 'layer' && ui.focus.layerId === l.id ? 'focused' : ''}>
+            <span className="swatch" style={{ background: LAYER_SHADES[li % LAYER_SHADES.length][0] }} title="Colour this layer lights pads with in Live mode" />
             <input className="lname" value={l.name} onChange={(e) => patchLayer(l.id, { name: e.target.value })} aria-label="Layer name" />
             <span className="events">{l.events.length} hits</span>
             <button className={l.muted ? 'on' : ''} onClick={() => patchLayer(l.id, { muted: !l.muted })} title="Mute">M</button>

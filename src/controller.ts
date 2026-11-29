@@ -79,16 +79,19 @@ const kitOnGrid = (p: Project, g: GridIndex): Kit => p.kits.find((k) => k.id ===
 interface Held { voice: ReturnType<Engine['graph']['trigger']>; event?: PadEvent; startBeat: number }
 const held = new Map<string, Held>();
 
-function flash(grid: GridIndex, pad: number, on: boolean) {
+function flash(grid: GridIndex, pad: number, on: boolean, by = -1) {
   const key = `${grid}:${pad}`;
-  updateUi((u) => ({ litPads: on ? [...u.litPads.filter((k) => k !== key), key] : u.litPads.filter((k) => k !== key) }));
+  updateUi((u) => ({
+    litPads: on ? [...u.litPads.filter((k) => k !== key), key] : u.litPads.filter((k) => k !== key),
+    litBy: on ? { ...u.litBy, [key]: by } : u.litBy,
+  }));
 }
 
 /** Light a pad while a recorded layer plays it (only if that kit is on the grid). */
-function playbackFlash(ev: PadEvent, delaySec: number, holdSec: number) {
+function playbackFlash(ev: PadEvent, layerIndex: number, delaySec: number, holdSec: number) {
   setTimeout(() => {
     if (store.get().project.gridKits[ev.grid] !== ev.kitId || !store.get().ui.playing) return;
-    flash(ev.grid, ev.pad, true);
+    flash(ev.grid, ev.pad, true, layerIndex);
     setTimeout(() => { if (!held.has(`${ev.grid}:${ev.pad}`)) flash(ev.grid, ev.pad, false); }, Math.max(90, holdSec * 1000));
   }, Math.max(0, delaySec * 1000));
 }
@@ -223,7 +226,7 @@ function tick() {
           e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
             grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
           });
-          playbackFlash(ev, t - now, pad.mode === 'hold' ? ev.dur * beatDur : 0.12);
+          playbackFlash(ev, sc.layers.findIndex((x) => x.id === raw.id), t - now, pad.mode === 'hold' ? ev.dur * beatDur : 0.12);
         }
       }
     }

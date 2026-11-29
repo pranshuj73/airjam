@@ -36,6 +36,8 @@ export interface UiState {
   recording: 'off' | 'countin' | 'on';
   beat: number; // position in beats within loop
   litPads: string[]; // `${grid}:${pad}`
+  /** who lit each pad: layer index in the scene, or -1 for a live key press */
+  litBy: Record<string, number>;
   live: LiveValues;
   liveSelected: LiveParam | null;
   focus: FocusTarget;
@@ -75,7 +77,7 @@ export const store = createStore({
   loaded: false,
   ui: {
     mode: 'record', activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
-    playing: false, recording: 'off', beat: 0, litPads: [], live: { ...DEFAULT_LIVE }, liveSelected: null,
+    playing: false, recording: 'off', beat: 0, litPads: [], litBy: {}, live: { ...DEFAULT_LIVE }, liveSelected: null,
     focus: { kind: 'master' }, camera: 'off', cameraInfo: '', chopEditor: false, liveRecording: false, toast: null,
   },
 });
