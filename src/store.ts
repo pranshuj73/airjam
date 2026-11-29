@@ -1,0 +1,136 @@
+// App state: the project (autosaved), global prefs, and transient UI/live state.
+import { useSyncExternalStore } from 'react';
+import { get, set } from 'idb-keyval';
+import { defaultKits, uid } from './kits';
+import type { FocusTarget, GridIndex, LiveParam, Prefs, Project, Scene } from './types';
+import { DEFAULT_LIVE, type LiveValues } from './audio/engine';
+
+export function newScene(name = 'Scene 1'): Scene {
+  return { id: uid(), name, bars: 2, layers: [], redo: [] };
+}
+
+export function newProject(): Project {
+  const kits = defaultKits();
+  return {
+    version: 1,
+    name: 'Untitled jam',
+    bpm: 100,
+    metronome: true,
+    kits,
+    gridKits: [kits[0].id, kits[2].id],
+    scenes: [newScene()],
+    samples: [],
+    chops: [],
+  };
+}
+
+export const DEFAULT_PREFS: Prefs = { trainingWheels: false, oneHandMode: false, swapHands: false, gpu: true, vibe: 0 };
+
+export interface UiState {
+  mode: 'record' | 'live';
+  activeGrid: GridIndex;
+  selectedPad: { grid: GridIndex; pad: number } | null;
+  sceneId: string;
+  queuedSceneId: string | null;
+  playing: boolean;
+  recording: 'off' | 'countin' | 'on';
+  beat: number; // position in beats within loop
+  litPads: string[]; // `${grid}:${pad}`
+  live: LiveValues;
+  liveSelected: LiveParam | null;
+  focus: FocusTarget;
+  camera: 'off' | 'loading' | 'on' | 'error';
+  cameraInfo: string;
+  chopEditor: boolean;
+  liveRecording: boolean;
+  toast: string | null;
+}
+
+export interface State {
+  project: Project;
+  prefs: Prefs;
+  ui: UiState;
+  loaded: boolean;
+}
+
+type Listener = () => void;
+
+function createStore(init: State) {
+  let state = init;
+  const listeners = new Set<Listener>();
+  return {
+    get: () => state,
+    set(fn: (s: State) => State) {
+      state = fn(state);
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: Listener) { listeners.add(l); return () => listeners.delete(l); },
+  };
+}
+
+const initialProject = newProject();
+export const store = createStore({
+  project: initialProject,
+  prefs: DEFAULT_PREFS,
+  loaded: false,
+  ui: {
+    mode: 'record', activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
+    playing: false, recording: 'off', beat: 0, litPads: [], live: { ...DEFAULT_LIVE }, liveSelected: null,
+    focus: { kind: 'master' }, camera: 'off', cameraInfo: '', chopEditor: false, liveRecording: false, toast: null,
+  },
+});
+
+export function useStore<T>(sel: (s: State) => T): T {
+  return useSyncExternalStore(store.subscribe, () => sel(store.get()));
+}
+
+export const updateProject = (fn: (p: Project) => Project) => store.set((s) => ({ ...s, project: fn(s.project) }));
+export const updateUi = (patch: Partial<UiState> | ((u: UiState) => Partial<UiState>)) =>
+  store.set((s) => ({ ...s, ui: { ...s.ui, ...(typeof patch === 'function' ? patch(s.ui) : patch) } }));
+export const updatePrefs = (patch: Partial<Prefs>) => store.set((s) => ({ ...s, prefs: { ...s.prefs, ...patch } }));
+
+export const currentScene = (s: State = store.get()) =>
+  s.project.scenes.find((x) => x.id === s.ui.sceneId) ?? s.project.scenes[0];
+
+export const updateScene = (id: string, fn: (sc: Scene) => Scene) =>
+  updateProject((p) => ({ ...p, scenes: p.scenes.map((sc) => (sc.id === id ? fn(sc) : sc)) }));
+
+export function toast(msg: string) {
+  updateUi({ toast: msg });
+  setTimeout(() => { if (store.get().ui.toast === msg) updateUi({ toast: null }); }, 2500);
+}
+
+// ---------- persistence (#9): one autosaved project in IndexedDB ----------
+
+const PROJECT_KEY = 'airjam:project';
+const PREFS_KEY = 'airjam:prefs';
+export const sampleKey = (id: string) => `airjam:sample:${id}`;
+
+export async function loadPersisted() {
+  try {
+    const [project, prefs] = await Promise.all([get<Project>(PROJECT_KEY), get<Prefs>(PREFS_KEY)]);
+    store.set((s) => ({
+      ...s,
+      loaded: true,
+      project: project ?? s.project,
+      prefs: { ...DEFAULT_PREFS, ...(prefs ?? {}) },
+      ui: { ...s.ui, sceneId: (project ?? s.project).scenes[0].id },
+    }));
+  } catch {
+    store.set((s) => ({ ...s, loaded: true }));
+  }
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let lastProject: Project | null = null;
+let lastPrefs: Prefs | null = null;
+store.subscribe(() => {
+  const s = store.get();
+  if (!s.loaded || (s.project === lastProject && s.prefs === lastPrefs)) return;
+  lastProject = s.project; lastPrefs = s.prefs;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    set(PROJECT_KEY, s.project).catch(() => toast('Autosave failed'));
+    set(PREFS_KEY, s.prefs).catch(() => {});
+  }, 400);
+});

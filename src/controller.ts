@@ -1,0 +1,454 @@
+// The app controller: pads, transport/looper, scenes and live parameters.
+// UI components call these functions; state lives in store.ts.
+import { get } from 'idb-keyval';
+import { Engine, type Bus } from './audio/engine';
+import { renderClicks } from './audio/synth';
+import { kitSignature, renderKit, uid } from './kits';
+import { currentScene, sampleKey, store, toast, updatePrefs, updateProject, updateScene, updateUi } from './store';
+import { snapSafePitch, VIBES } from './theory';
+import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
+
+let engine: Engine | null = null;
+export const samples = new Map<string, AudioBuffer>();
+const signatures = new Map<string, string>();
+let clicks: AudioBuffer[] = [];
+
+export function getEngine(): Engine {
+  if (!engine) {
+    engine = new Engine(store.get().project.bpm);
+    renderClicks().then((c) => (clicks = c));
+    applyAllLive();
+  }
+  return engine;
+}
+
+export async function startAudio() {
+  const e = getEngine();
+  await e.resume();
+  await loadSamples();
+  await ensureBuffers();
+}
+
+// ---------- buffers ----------
+
+const training = () => ({ on: store.get().prefs.trainingWheels, vibe: store.get().prefs.vibe });
+
+export async function loadSamples() {
+  const e = getEngine();
+  for (const meta of store.get().project.samples) {
+    if (samples.has(meta.id)) continue;
+    const data = await get<ArrayBuffer>(sampleKey(meta.id));
+    if (data) {
+      try { samples.set(meta.id, await e.ctx.decodeAudioData(data.slice(0))); } catch { toast(`Could not decode ${meta.name}`); }
+    }
+  }
+}
+
+let rendering: Promise<void> = Promise.resolve();
+/** Render any kit whose content changed. Serialized so renders never race. */
+export function ensureBuffers(): Promise<void> {
+  rendering = rendering.then(async () => {
+    const e = getEngine();
+    const { project } = store.get();
+    const tw = training();
+    await Promise.all(project.kits.map(async (kit) => {
+      const sig = kitSignature(kit, project.chops, tw) + ':' + project.samples.length;
+      if (signatures.get(kit.id) === sig && e.buffers.has(kit.id)) return;
+      signatures.set(kit.id, sig);
+      e.buffers.set(kit.id, await renderKit(e.ctx, kit, project.chops, samples, tw));
+    }));
+  }).catch((err) => { console.error(err); toast('Sound rendering failed'); });
+  return rendering;
+}
+
+// Re-render when kits, chops or training wheels change.
+let lastKits: Project['kits'] | null = null, lastChops: Project['chops'] | null = null, lastTw = '';
+store.subscribe(() => {
+  const s = store.get();
+  const tw = `${s.prefs.trainingWheels}:${s.prefs.vibe}`;
+  if (!engine || (s.project.kits === lastKits && s.project.chops === lastChops && tw === lastTw)) return;
+  lastKits = s.project.kits; lastChops = s.project.chops; lastTw = tw;
+  ensureBuffers();
+});
+
+// ---------- pads ----------
+
+const kitOnGrid = (p: Project, g: GridIndex): Kit => p.kits.find((k) => k.id === p.gridKits[g]) ?? p.kits[0];
+
+interface Held { voice: ReturnType<Engine['graph']['trigger']>; event?: PadEvent; startBeat: number }
+const held = new Map<string, Held>();
+
+function flash(grid: GridIndex, pad: number, on: boolean) {
+  const key = `${grid}:${pad}`;
+  updateUi((u) => ({ litPads: on ? [...u.litPads.filter((k) => k !== key), key] : u.litPads.filter((k) => k !== key) }));
+}
+
+export function padDown(grid: GridIndex, pad: number) {
+  const e = getEngine();
+  if (e.ctx.state !== 'running') void startAudio();
+  const s = store.get();
+  const kit = kitOnGrid(s.project, grid);
+  const key = `${grid}:${pad}`;
+  if (held.has(key)) return;
+  const settings = kit.pads[pad];
+  const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid });
+  flash(grid, pad, true);
+  updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
+  let event: PadEvent | undefined;
+  const beat = positionBeats();
+  if (s.ui.recording === 'on' && recordingLayerId) {
+    event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25 };
+    const ev = event;
+    updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recordingLayerId ? { ...l, events: [...l.events, ev] } : l)) }));
+  }
+  held.set(key, { voice, event, startBeat: beat });
+}
+
+export function padUp(grid: GridIndex, pad: number) {
+  const key = `${grid}:${pad}`;
+  const h = held.get(key);
+  held.delete(key);
+  flash(grid, pad, false);
+  if (!h) return;
+  const kit = kitOnGrid(store.get().project, grid);
+  if (h.voice && kit.pads[pad].mode === 'hold') getEngine().graph.stopVoice(h.voice);
+  if (h.event && recordingLayerId) {
+    const loop = loopBeats();
+    const dur = Math.max(0.0625, ((positionBeats() - h.startBeat) % loop + loop) % loop);
+    const ev = h.event;
+    updateScene(store.get().ui.sceneId, (sc) => ({
+      ...sc,
+      layers: sc.layers.map((l) => (l.id === recordingLayerId ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
+    }));
+  }
+}
+
+// ---------- banks & grids ----------
+
+export function switchGrid() { updateUi((u) => ({ activeGrid: (1 - u.activeGrid) as GridIndex })); }
+
+export function cycleBank(dir: 1 | -1, grid: GridIndex = store.get().ui.activeGrid) {
+  updateProject((p) => {
+    const i = p.kits.findIndex((k) => k.id === p.gridKits[grid]);
+    const next = p.kits[(i + dir + p.kits.length) % p.kits.length];
+    const gridKits = [...p.gridKits] as [string, string];
+    gridKits[grid] = next.id;
+    return { ...p, gridKits };
+  });
+}
+
+// ---------- transport / looper (#6) ----------
+
+let startAt = 0; // ctx time of beat 0 of the current loop cycle
+let scheduledUntil = 0;
+let timer: ReturnType<typeof setInterval> | undefined;
+let recordingLayerId: string | null = null;
+const LOOKAHEAD = 0.12;
+
+const spb = () => 60 / store.get().project.bpm;
+export const loopBeats = (sc: Scene = currentScene()) => sc.bars * 4;
+
+export function positionBeats(): number {
+  if (!store.get().ui.playing || !engine) return 0;
+  const b = (engine.ctx.currentTime - startAt) / spb();
+  const L = loopBeats();
+  return ((b % L) + L) % L;
+}
+
+function audibleLayers(sc: Scene): Layer[] {
+  const solo = sc.layers.some((l) => l.solo);
+  return sc.layers.filter((l) => !l.muted && (!solo || l.solo));
+}
+
+export function quantizedTime(ev: PadEvent, l: Layer, loop: number) {
+  if (!l.quantize) return ev.time;
+  const step = 4 / l.quantize;
+  return (Math.round(ev.time / step) * step) % loop;
+}
+
+function effectiveQuantize(l: Layer) {
+  return store.get().prefs.trainingWheels ? { ...l, quantize: l.quantize ?? 16 } : l;
+}
+
+function tick() {
+  const e = getEngine();
+  const s = store.get();
+  const now = e.ctx.currentTime;
+  const end = now + LOOKAHEAD;
+  let sc = currentScene(s);
+  const beatDur = spb();
+
+  // Count-in finished?
+  if (s.ui.recording === 'countin' && now >= startAt) updateUi({ recording: 'on' });
+
+  while (scheduledUntil < end) {
+    const L = loopBeats(sc);
+    const cycleEnd = startAt + L * beatDur;
+    const from = scheduledUntil, to = Math.min(end, cycleEnd);
+
+    // metronome
+    if (s.project.metronome && clicks.length) {
+      const first = Math.ceil((from - startAt) / beatDur - 1e-9);
+      for (let b = first; startAt + b * beatDur < to; b++) {
+        const t = startAt + b * beatDur;
+        const src = e.ctx.createBufferSource();
+        src.buffer = clicks[((b % 4) + 4) % 4 === 0 ? 0 : 1];
+        src.connect(e.graph.out);
+        src.start(t);
+      }
+    }
+
+    // layer events
+    if (from >= startAt) {
+      for (const raw of audibleLayers(sc)) {
+        const l = effectiveQuantize(raw);
+        for (const ev of l.events) {
+          const t = startAt + quantizedTime(ev, l, L) * beatDur;
+          if (t < from || t >= to) continue;
+          const kit = s.project.kits.find((k) => k.id === ev.kitId);
+          if (!kit) continue;
+          const pad = kit.pads[ev.pad];
+          const bus: Bus = e.graph.layerBus(l.id, ev.grid);
+          bus.gain.gain.value = l.volume * liveBusValue(l.id, 'volume');
+          e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
+            grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
+          });
+        }
+      }
+    }
+
+    scheduledUntil = to;
+    if (to >= cycleEnd) {
+      // loop boundary: launch a queued scene (#6: scene switches at loop end)
+      startAt = cycleEnd;
+      const q = store.get().ui.queuedSceneId;
+      if (q) {
+        updateUi({ sceneId: q, queuedSceneId: null });
+        sc = currentScene();
+      }
+    }
+  }
+  updateUi({ beat: positionBeats() });
+}
+
+export async function play() {
+  await startAudio();
+  const e = getEngine();
+  if (store.get().ui.playing) return;
+  startAt = e.ctx.currentTime + 0.05;
+  scheduledUntil = startAt;
+  updateUi({ playing: true });
+  clearInterval(timer);
+  timer = setInterval(tick, 25);
+}
+
+export function stop() {
+  clearInterval(timer);
+  if (recordingLayerId) stopRecording();
+  updateUi({ playing: false, recording: 'off', beat: 0, queuedSceneId: null });
+  engine?.graph.stopAll();
+}
+
+export const togglePlay = () => (store.get().ui.playing ? stop() : play());
+
+export async function toggleRecord() {
+  const s = store.get();
+  if (s.ui.recording !== 'off') return stopRecording();
+  await startAudio();
+  const e = getEngine();
+  const sc = currentScene();
+  const layer: Layer = {
+    id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
+    quantize: s.prefs.trainingWheels ? 16 : 16,
+  };
+  recordingLayerId = layer.id;
+  updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, layer], redo: [] }));
+  if (!s.ui.playing) {
+    // 1-bar count-in, then the loop starts
+    startAt = e.ctx.currentTime + 0.05 + 4 * spb();
+    scheduledUntil = e.ctx.currentTime + 0.05;
+    const wasMetronome = s.project.metronome;
+    if (!wasMetronome) updateProject((p) => ({ ...p, metronome: true }));
+    const restore = () => { if (!wasMetronome) updateProject((p) => ({ ...p, metronome: false })); };
+    setTimeout(restore, (4 * spb() + 0.1) * 1000 + 50);
+    updateUi({ playing: true, recording: 'countin' });
+    clearInterval(timer);
+    timer = setInterval(tick, 25);
+    // during count-in, startAt is in the future: tick only clicks until then
+    preRoll();
+  } else {
+    updateUi({ recording: 'on' });
+  }
+}
+
+/** Metronome clicks for the count-in bar (before startAt). */
+function preRoll() {
+  const e = getEngine();
+  for (let b = 0; b < 4; b++) {
+    const src = e.ctx.createBufferSource();
+    src.buffer = clicks[b === 0 ? 0 : 1];
+    src.connect(e.graph.out);
+    src.start(startAt - (4 - b) * spb());
+  }
+  scheduledUntil = startAt;
+}
+
+export function stopRecording() {
+  const id = recordingLayerId;
+  recordingLayerId = null;
+  updateUi({ recording: 'off' });
+  if (!id) return;
+  const sc = currentScene();
+  const l = sc.layers.find((x) => x.id === id);
+  if (l && l.events.length === 0) updateScene(sc.id, (x) => ({ ...x, layers: x.layers.filter((y) => y.id !== id) }));
+}
+
+export function undoLayer() {
+  const sc = currentScene();
+  if (!sc.layers.length) return;
+  if (recordingLayerId === sc.layers.at(-1)!.id) stopRecording();
+  updateScene(sc.id, (x) => ({ ...x, layers: x.layers.slice(0, -1), redo: [...x.redo, x.layers.at(-1)!] }));
+}
+
+export function redoLayer() {
+  const sc = currentScene();
+  if (!sc.redo.length) return;
+  updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, x.redo.at(-1)!], redo: x.redo.slice(0, -1) }));
+}
+
+export function queueScene(dir: 1 | -1) {
+  const s = store.get();
+  const scenes = s.project.scenes;
+  const from = s.ui.queuedSceneId ?? s.ui.sceneId;
+  const i = scenes.findIndex((x) => x.id === from);
+  const next = scenes[(i + dir + scenes.length) % scenes.length];
+  launchScene(next.id);
+}
+
+export function launchScene(id: string) {
+  const s = store.get();
+  if (id === s.ui.sceneId) return updateUi({ queuedSceneId: null });
+  if (!s.ui.playing) return updateUi({ sceneId: id, queuedSceneId: null });
+  if (s.ui.recording !== 'off') stopRecording();
+  updateUi({ queuedSceneId: id });
+}
+
+export function setBpm(bpm: number) {
+  const b = Math.min(200, Math.max(50, Math.round(bpm)));
+  const e = engine;
+  if (e && store.get().ui.playing) {
+    // keep the current beat position when tempo changes
+    const pos = positionBeats();
+    startAt = e.ctx.currentTime - pos * (60 / b);
+  }
+  updateProject((p) => ({ ...p, bpm: b }));
+  e?.graph.setBpm(b);
+}
+
+// ---------- live parameters & gestures (#7) ----------
+
+const focusKey = (f: FocusTarget) => (f.kind === 'master' ? 'master' : f.kind === 'grid' ? `grid${f.grid}` : `layer:${f.layerId}`);
+const busValues = new Map<string, Partial<Record<LiveParam, number>>>();
+
+function liveBusValue(layerId: string, p: LiveParam) {
+  return busValues.get(`layer:${layerId}`)?.[p] ?? (p === 'volume' ? 1 : 0);
+}
+
+/** Training-wheels caps so the mix never clips or turns to mush. */
+function cap(p: LiveParam, v: number) {
+  if (!store.get().prefs.trainingWheels) return v;
+  if (p === 'volume') return Math.min(v, 0.9);
+  if (p === 'filter') return Math.max(v, 0.3);
+  if (p === 'fx') return Math.min(v, 0.5);
+  return v;
+}
+
+export const pitchSemis = (v: number) => {
+  const st = Math.round((v - 0.5) * 24);
+  return store.get().prefs.trainingWheels ? snapSafePitch(st) : st;
+};
+export const keySemis = (v: number) => Math.round((v - 0.5) * 12);
+export const vibeIndex = (v: number) => Math.min(VIBES.length - 1, Math.floor(v * VIBES.length));
+
+let keyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Seconds until the next bar line (0 when stopped). */
+function untilNextBar() {
+  if (!store.get().ui.playing || !engine) return 0;
+  const pos = positionBeats();
+  return ((Math.ceil((pos + 1e-6) / 4) * 4 - pos) * spb());
+}
+
+export function setLive(p: LiveParam, raw: number) {
+  const v = cap(p, Math.min(1, Math.max(0, raw)));
+  const s = store.get();
+  const e = getEngine();
+  const t = e.ctx.currentTime;
+  updateUi((u) => ({ live: { ...u.live, [p]: v } }));
+  if (p === 'pitch') { e.graph.pitch = pitchSemis(v); e.graph.retune(t); return; }
+  if (p === 'key') {
+    // key/vibe change lands on the next bar (#7)
+    clearTimeout(keyTimer);
+    const wait = untilNextBar();
+    keyTimer = setTimeout(() => {
+      if (store.get().prefs.trainingWheels) {
+        const vi = vibeIndex(v);
+        if (vi !== store.get().prefs.vibe) updatePrefs({ vibe: vi });
+      } else {
+        e.graph.keyShift = keySemis(v);
+        e.graph.retune();
+      }
+    }, Math.max(0, wait * 1000 - 30));
+    return;
+  }
+  const f = s.ui.focus;
+  const k = focusKey(f);
+  busValues.set(k, { ...busValues.get(k), [p]: v });
+  const buses: Bus[] =
+    f.kind === 'master' ? [e.graph.master]
+      : f.kind === 'grid' ? [e.graph.grids[f.grid]]
+        : [0, 1].map((g) => e.graph.layerBus(f.layerId, g as GridIndex));
+  for (const b of buses) b.set(p, v, t);
+}
+
+function applyAllLive() {
+  const live = store.get().ui.live;
+  const e = engine!;
+  e.graph.master.set('volume', live.volume, 0);
+  e.graph.master.set('filter', live.filter, 0);
+  e.graph.master.set('fx', live.fx, 0);
+}
+
+export function cycleFocus() {
+  const s = store.get();
+  const sc = currentScene(s);
+  const targets: FocusTarget[] = [
+    { kind: 'master' }, { kind: 'grid', grid: 0 }, { kind: 'grid', grid: 1 },
+    ...sc.layers.map((l) => ({ kind: 'layer' as const, layerId: l.id })),
+  ];
+  const i = targets.findIndex((t) => focusKey(t) === focusKey(s.ui.focus));
+  setFocus(targets[(i + 1) % targets.length]);
+}
+
+export function setFocus(f: FocusTarget) {
+  // show the focused target's own values on the meters
+  const vals = busValues.get(focusKey(f)) ?? {};
+  updateUi((u) => ({
+    focus: f,
+    live: { ...u.live, volume: vals.volume ?? (f.kind === 'master' ? u.live.volume : 1), filter: vals.filter ?? 1, fx: vals.fx ?? 0 },
+  }));
+  // master meters keep their state
+  if (f.kind === 'master') {
+    const m = busValues.get('master') ?? {};
+    updateUi((u) => ({ live: { ...u.live, volume: m.volume ?? 0.85, filter: m.filter ?? 1, fx: m.fx ?? 0 } }));
+  }
+}
+
+export const focusLabel = (f: FocusTarget, scenes: Scene[]) => {
+  if (f.kind === 'master') return 'Master';
+  if (f.kind === 'grid') return f.grid === 0 ? 'Left grid' : 'Right grid';
+  const l = scenes.flatMap((s) => s.layers).find((x) => x.id === f.layerId);
+  return l ? l.name : 'Layer';
+};
+
+export const engineIfStarted = () => engine;
