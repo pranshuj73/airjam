@@ -84,6 +84,15 @@ function flash(grid: GridIndex, pad: number, on: boolean) {
   updateUi((u) => ({ litPads: on ? [...u.litPads.filter((k) => k !== key), key] : u.litPads.filter((k) => k !== key) }));
 }
 
+/** Light a pad while a recorded layer plays it (only if that kit is on the grid). */
+function playbackFlash(ev: PadEvent, delaySec: number, holdSec: number) {
+  setTimeout(() => {
+    if (store.get().project.gridKits[ev.grid] !== ev.kitId || !store.get().ui.playing) return;
+    flash(ev.grid, ev.pad, true);
+    setTimeout(() => { if (!held.has(`${ev.grid}:${ev.pad}`)) flash(ev.grid, ev.pad, false); }, Math.max(90, holdSec * 1000));
+  }, Math.max(0, delaySec * 1000));
+}
+
 export function padDown(grid: GridIndex, pad: number) {
   const e = getEngine();
   if (e.ctx.state !== 'running') void startAudio();
@@ -214,6 +223,7 @@ function tick() {
           e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
             grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
           });
+          playbackFlash(ev, t - now, pad.mode === 'hold' ? ev.dur * beatDur : 0.12);
         }
       }
     }
