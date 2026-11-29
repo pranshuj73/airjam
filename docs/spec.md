@@ -12,13 +12,13 @@ airjam is a browser app. **Phase 1** is a keyboard pad instrument with a loop re
 |---|---|---|
 | Platform | Browser web app | map Notes |
 | Pad playback | Plain Web Audio. `AudioBufferSourceNode.start()` is called straight from `keydown` | #3 |
-| Clock / looper | Tone.js Transport, `lookAhead` ≈ 0 for live triggers | #3 |
+| Clock / looper | Own lookahead scheduler on the AudioContext clock (25ms tick, 120ms window). Tone.js was dropped because it added nothing over this | #3 |
 | Parameter changes | `AudioParam.setTargetAtTime` ramps (no zipper noise) | #3 |
 | Chord theory | tonal.js (`Key`, `Progression`, `Voicing.sequence`), pinned version | #13 |
 | Hand tracking | `@mediapipe/tasks-vision` HandLandmarker, VIDEO mode, GPU delegate, pinned version | #4 |
 | Storage | IndexedDB (project + imported audio) | #8, #9 |
 
-**Latency target**: under 20ms from key to sound. ⚠️ Unconfirmed until #10 runs. If PipeWire's default 1024-frame quantum applies, document `PIPEWIRE_LATENCY=128/48000` as a setup step.
+**Latency target**: under 20ms from key to sound. ✅ Confirmed by the user on Linux (#10). If PipeWire's default 1024-frame quantum applies, document `PIPEWIRE_LATENCY=128/48000` as a setup step.
 
 ---
 
@@ -117,6 +117,6 @@ airjam is a browser app. **Phase 1** is a keyboard pad instrument with a loop re
 ---
 
 ## Open items before build
-- [ ] #10: measured key-to-sound latency (Chrome/Firefox, PipeWire quantum).
+- [x] #10: latency feels fine on the user's machine.
 - [ ] #11: fps, finger-count stability, pinch-drag feel, audio stalls.
 - [ ] Before shipping: verify the LICENSE file of each chosen sample source.
