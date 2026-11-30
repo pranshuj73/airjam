@@ -3,7 +3,7 @@ import {
   cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, startAudio, syncKeyToVibe, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
-import { CONTROL_KEYS, CONTROL_LABELS, padForCode } from '../keymap';
+import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
 import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
 import { VIBES } from '../theory';
 import { ChopEditor } from './ChopEditor';
@@ -11,21 +11,36 @@ import { Grid } from './Grid';
 import { Inspector } from './Inspector';
 import { Live } from './Live';
 import { Scenes } from './Scenes';
+import { Timeline } from './Timeline';
+import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synth';
+
+const SUSTAINING = INSTRUMENT_IDS.filter((id) => instrumentSustain(id) !== 'oneshot').map((id) => instrumentName(id).toLowerCase()).join(', ');
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.tagName === 'INPUT' && !['range', 'checkbox'].includes((t as HTMLInputElement).type) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
 
 function useKeyboard() {
   useEffect(() => {
+    const wake = () => void startAudio();
+    addEventListener('pointerdown', wake, { once: true });
+    addEventListener('keydown', wake, { once: true });
     const down = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (store.get().ui.chopEditor) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const ui = store.get().ui;
+      // a popup owns the keyboard: nothing reaches pads or transport underneath
+      if (ui.modal) {
+        if (e.code === 'Escape') { e.preventDefault(); updateUi({ modal: null }); }
+        else if (ui.modal === 'help') e.preventDefault();
+        return;
+      }
+      if (isTyping(e.target)) return;
+      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       const pad = padForCode(e.code);
       if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad); return; }
       if (e.repeat) return;
       const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
         Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
-        Enter: () => void toggleRecord(), Backspace: undoLayer, ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1), KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1),
+        Enter: () => void toggleRecord(), Backspace: undoLayer, ArrowUp: () => cycleBank(-1), ArrowDown: () => cycleBank(1), ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1), KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1),
       };
       const fn = actions[e.code as keyof typeof CONTROL_KEYS];
       if (fn) { e.preventDefault(); fn(); }
@@ -80,10 +95,6 @@ function Header() {
     <header className="topbar">
       <h1>airjam</h1>
       <input className="pname" value={project.name} onChange={(e) => updateProject((p) => ({ ...p, name: e.target.value }))} aria-label="Project name" />
-      <nav className="modes" role="tablist">
-        <button role="tab" aria-selected={ui.mode === 'record'} className={ui.mode === 'record' ? 'on' : ''} onClick={() => updateUi({ mode: 'record' })}>Record mode</button>
-        <button role="tab" aria-selected={ui.mode === 'live'} className={ui.mode === 'live' ? 'on' : ''} onClick={() => updateUi({ mode: 'live' })}>Live mode</button>
-      </nav>
       <div className="transport">
         <button className={ui.playing ? 'on' : ''} onClick={() => void togglePlay()} title="Space">{ui.playing ? '■ Stop' : '▶ Play'}</button>
         <button className={`rec ${ui.recording !== 'off' ? 'on' : ''}`} onClick={() => void toggleRecord()} title="Enter">
@@ -104,7 +115,8 @@ function Header() {
         )}
       </div>
       <span className="latency">{latency}</span>
-      <button onClick={() => updateUi({ chopEditor: true })} title="Import audio and chop it onto pads">Import &amp; chop</button>
+      <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>
+      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
       <div className="menu">
         <button onClick={() => setMenu(!menu)} aria-expanded={menu}>File ▾</button>
         {menu && (
@@ -121,26 +133,36 @@ function Header() {
   );
 }
 
-function KeyHelp() {
-  return (
-    <footer className="keys-help">
-      {Object.entries(CONTROL_KEYS).map(([k, v]) => (
-        <span key={k}><kbd>{CONTROL_LABELS[k as keyof typeof CONTROL_KEYS]}</kbd> {v}</span>
-      ))}
-    </footer>
-  );
-}
+/** "1 2 3 4 / Q W E R / …": a grid's key labels, one 4-key row at a time. */
+const gridKeys = (labels: string[]) => [0, 4, 8, 12].map((i) => labels.slice(i, i + 4).join(' ')).join(' / ');
 
-function StartOverlay() {
-  const [started, setStarted] = useState(false);
-  if (started) return null;
+const SECTIONS = [
+  { title: 'Pads', rows: [[gridKeys(GRID_LABELS[0]), 'left grid'], [gridKeys(GRID_LABELS[1]), 'right grid']] },
+];
+
+function HelpModal() {
+  const open = useStore((s) => s.ui.modal === 'help');
+  if (!open) return null;
+  const close = () => updateUi({ modal: null });
   return (
-    <div className="modal-backdrop">
-      <div className="modal start">
-        <h2>airjam</h2>
-        <p>Play the left grid with <kbd>1–4 Q–R A–F Z–V</kbd> and the right grid with <kbd>7–0 U–P J–; M–/</kbd>.</p>
-        <p>Build a track in <b>Record mode</b>, then perform over it with your hands in <b>Live mode</b>.</p>
-        <button className="primary" autoFocus onClick={() => { setStarted(true); void startAudio(); }}>Start</button>
+    <div className="modal-backdrop" onClick={close}>
+      <div className="modal help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+        <header><h2>Keyboard shortcuts</h2><button onClick={close} aria-label="Close">✕</button></header>
+        {SECTIONS.map((sec) => (
+          <div key={sec.title}>
+            <h3>{sec.title}</h3>
+            <dl className="keys">{sec.rows.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>
+          </div>
+        ))}
+        <h3>Controls</h3>
+        <dl className="keys">
+          {Object.entries(CONTROL_KEYS).map(([k, v]) => (
+            <div key={k}><dt><kbd>{CONTROL_LABELS[k as keyof typeof CONTROL_KEYS]}</kbd></dt><dd>{v}</dd></div>
+          ))}
+          <div><dt><kbd>?</kbd></dt><dd>this help</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>close a popup</dd></div>
+        </dl>
+        <p className="hint">Hold a pad on a {SUSTAINING} sound to sustain it. Gesture moves are never recorded into layers.</p>
       </div>
     </div>
   );
@@ -148,28 +170,30 @@ function StartOverlay() {
 
 export function App() {
   useKeyboard();
-  const mode = useStore((s) => s.ui.mode);
-  const chop = useStore((s) => s.ui.chopEditor);
+  const chop = useStore((s) => s.ui.modal === 'chopEditor');
   const msg = useStore((s) => s.ui.toast);
   const loaded = useStore((s) => s.loaded);
   if (!loaded) return null;
   return (
     <div className="app">
       <Header />
-      <main className={`layout mode-${mode}`}>
-        <div className="grids">
-          <Grid grid={0} />
-          <Grid grid={1} />
+      <main className="layout">
+        <div className="main-col">
+          <div className="grids">
+            <Grid grid={0} />
+            <Grid grid={1} />
+          </div>
+          <Timeline />
         </div>
         <div className="side">
-          {mode === 'live' ? <Live /> : <Inspector />}
+          <Live />
+          <Inspector />
           <Scenes />
         </div>
       </main>
-      <KeyHelp />
       {chop && <ChopEditor />}
       {msg && <div className="toast" role="status">{msg}</div>}
-      <StartOverlay />
+      <HelpModal />
     </div>
   );
 }

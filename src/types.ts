@@ -11,7 +11,7 @@ export interface PadSettings {
   choke: number | null; // choke group id
 }
 
-export type InstrumentId = 'keys' | 'pad' | 'bass' | 'pluck';
+export type InstrumentId = 'keys' | 'pad' | 'strings' | 'organ' | 'lead' | 'supersaw' | 'bass' | 'pluck';
 export type DrumKitId = 'synth-808' | 'synth-acoustic';
 export type MelodicMode = 'chord' | 'note';
 

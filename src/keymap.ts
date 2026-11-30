@@ -26,6 +26,8 @@ export const CONTROL_KEYS = {
   Space: 'play / stop',
   Enter: 'record a new layer / stop recording',
   Backspace: 'undo last layer',
+  ArrowUp: 'previous bank (kit) on active grid',
+  ArrowDown: 'next bank (kit) on active grid',
   ArrowLeft: 'queue previous scene',
   ArrowRight: 'queue next scene',
   KeyG: 'cycle gesture focus (master → grid → layers)',
@@ -34,5 +36,5 @@ export const CONTROL_KEYS = {
 } as const;
 
 export const CONTROL_LABELS: Record<keyof typeof CONTROL_KEYS, string> = {
-  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y',
+  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y',
 };

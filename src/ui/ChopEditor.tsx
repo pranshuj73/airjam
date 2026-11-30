@@ -229,7 +229,7 @@ export function ChopEditor() {
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => updateUi({ chopEditor: false })}>
+    <div className="modal-backdrop" onClick={() => updateUi({ modal: null })}>
       <div
         className={`modal chop-editor ${over ? 'drop' : ''}`}
         onClick={(e) => e.stopPropagation()}
@@ -239,7 +239,7 @@ export function ChopEditor() {
       >
         <header>
           <h2>Import &amp; chop</h2>
-          <button onClick={() => updateUi({ chopEditor: false })} aria-label="Close">✕</button>
+          <button onClick={() => updateUi({ modal: null })} aria-label="Close">✕</button>
         </header>
         <div className="row">
           <label className="file-btn">Import audio…<input type="file" accept="audio/*" multiple onChange={(e) => onFiles(e.target.files)} hidden /></label>

@@ -26,24 +26,28 @@ export function newProject(): Project {
 
 export const DEFAULT_PREFS: Prefs = { trainingWheels: false, oneHandMode: false, swapHands: false, gpu: true, vibe: 0 };
 
+export type LitSource = number | 'live';
+
 export interface UiState {
-  mode: 'record' | 'live';
   activeGrid: GridIndex;
   selectedPad: { grid: GridIndex; pad: number } | null;
   sceneId: string;
   queuedSceneId: string | null;
   playing: boolean;
   recording: 'off' | 'countin' | 'on';
+  /** the layer being recorded into (set from the start of the count-in) */
+  recordingLayerId: string | null;
   beat: number; // position in beats within loop
   litPads: string[]; // `${grid}:${pad}`
-  /** who lit each pad: layer index in the scene, or -1 for a live key press */
-  litBy: Record<string, number>;
+  /** who lit each pad: layer index in the scene, or 'live' for a key press / the layer being recorded */
+  litBy: Record<string, LitSource>;
   live: LiveValues;
   liveSelected: LiveParam | null;
   focus: FocusTarget;
   camera: 'off' | 'loading' | 'on' | 'error';
   cameraInfo: string;
-  chopEditor: boolean;
+  /** the popup that owns the keyboard, if any */
+  modal: 'help' | 'chopEditor' | null;
   liveRecording: boolean;
   toast: string | null;
 }
@@ -76,9 +80,9 @@ export const store = createStore({
   prefs: DEFAULT_PREFS,
   loaded: false,
   ui: {
-    mode: 'record', activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
-    playing: false, recording: 'off', beat: 0, litPads: [], litBy: {}, live: { ...DEFAULT_LIVE }, liveSelected: null,
-    focus: { kind: 'master' }, camera: 'off', cameraInfo: '', chopEditor: false, liveRecording: false, toast: null,
+    activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
+    playing: false, recording: 'off', recordingLayerId: null, beat: 0, litPads: [], litBy: {}, live: { ...DEFAULT_LIVE }, liveSelected: null,
+    focus: { kind: 'master' }, camera: 'off', cameraInfo: '', modal: null, liveRecording: false, toast: null,
   },
 });
 

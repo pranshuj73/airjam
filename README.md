@@ -1,6 +1,6 @@
 # airjam
 
-A browser pad instrument you play from your computer keyboard. Build a track in **Record mode**, then perform over it with your hands in **Live mode**: the webcam tracks your hands, and gestures ride volume, filter, pitch, chords and FX like a DJ.
+A browser pad instrument you play from your computer keyboard. Record loop layers from the pads and perform over them with your hands at the same time: the webcam tracks your hands, and gestures ride volume, filter, pitch, chords and FX like a DJ.
 
 Design decisions live on the [wayfinder map](https://github.com/pranshuj73/airjam/issues/1). The full spec is in [docs/spec.md](docs/spec.md), and vocabulary is in [GLOSSARY.md](GLOSSARY.md).
 
@@ -26,6 +26,7 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 | `Space` | play / stop |
 | `Enter` | record a new layer (1-bar count-in when stopped) / stop recording |
 | `Backspace` | undo last layer |
+| `↑` / `↓` | previous / next bank (kit) on the active grid |
 | `←` / `→` | queue previous / next scene (launches at the end of the loop) |
 | `G` | cycle gesture focus: master → left grid → right grid → each layer |
 | `T` / `Y` | previous / next live parameter (one-hand mode) |
@@ -35,9 +36,9 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume and quantize controls.
 - **Training wheels** (top bar): an opt-in mode for non-musicians. Melodic pads hold curated chords from a *vibe* (happy, chill, dark, hype, dreamy, groovy), so every combination sounds good. Gestures are kept in safe ranges.
 
-## Live mode gestures
+## Gestures
 
-Switch to **Live mode** and press **Start camera**.
+Press **Start camera** in the Live controls panel. Gesture moves are not recorded into layers.
 
 | Left hand (fingers up) | Parameter |
 |---|---|
@@ -57,7 +58,7 @@ The **right hand** sets the selected parameter by how open it is: a closed fist 
 - Audio export:
   - **Export track (WAV)**: every scene in order, offline render.
   - **Export scene WAV** and **Export stems** (one WAV per layer).
-  - **Record performance** in Live mode (WebM, gestures included).
+  - **Record performance** in the Live controls panel (WebM, gestures included).
 
 ## Layout
 

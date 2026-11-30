@@ -1,5 +1,5 @@
 import { Mode, Note } from 'tonal';
-import { INSTRUMENT_NAMES } from '../audio/synth';
+import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
 import { VIBES } from '../theory';
@@ -51,7 +51,7 @@ export function Inspector() {
         <>
           <label>Instrument
             <select value={kit.instrument} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, instrument: e.target.value as InstrumentId }))}>
-              {Object.entries(INSTRUMENT_NAMES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+              {INSTRUMENT_IDS.map((id) => <option key={id} value={id}>{instrumentName(id)}</option>)}
             </select>
           </label>
           <label>Pads play
@@ -81,7 +81,7 @@ export function Inspector() {
       )}
 
       {kit.kind === 'user' && (
-        <p className="hint">Your chops. <button onClick={() => updateUi({ chopEditor: true })}>Open chop editor</button> and drag chops onto these pads.</p>
+        <p className="hint">Your chops. <button onClick={() => updateUi({ modal: 'chopEditor' })}>Open chop editor</button> and drag chops onto these pads.</p>
       )}
 
       <div className="row">

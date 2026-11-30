@@ -1,7 +1,10 @@
 // Audio engine: buses, voices, choke groups, live parameters.
 // Pads are plain Web Audio buffer sources started straight from the key handler (#3).
 import type { GridIndex, Kit, LiveParam, PadSettings } from '../types';
-import { makeImpulse } from './synth';
+import { instrumentPlayback, makeImpulse } from './synth';
+
+/** Release for voices without their own (drums, chops). */
+const DEFAULT_RELEASE = 0.03;
 
 /** A mix bus: input → low-pass → gain → out, with a post-filter FX send. */
 export class Bus {
@@ -52,6 +55,8 @@ interface Voice {
   basePitch: number;
   grid: GridIndex;
   choke: number | null;
+  /** release time (s) on key-up */
+  release?: number;
 }
 
 export interface TriggerOpts {
@@ -115,18 +120,30 @@ export class Graph {
     const pan = ctx.createStereoPanner();
     pan.pan.value = pad.pan;
     src.connect(voice.env).connect(pan).connect((o.bus ?? this.grids[o.grid]).input);
+    const info = melodic ? instrumentPlayback(kit.instrument) : null;
+    voice.release = info?.release ?? DEFAULT_RELEASE;
+    if (info?.sustain === 'sustain') {
+      if (pad.mode === 'hold') {
+        // sustain while held: loop the steady part of the note until release
+        src.loop = true; src.loopStart = info.loop[0]; src.loopEnd = info.loop[1];
+      } else {
+        // one-shot on a sustaining sound: play to the loop end, then release
+        this.stopVoice(voice, when + info.loop[1] / src.playbackRate.value);
+      }
+    }
     src.start(when);
-    if (o.holdFor !== undefined) this.stopVoice(voice, when + o.holdFor, 0.03);
+    if (o.holdFor !== undefined) this.stopVoice(voice, when + o.holdFor);
     this.voices.add(voice);
     src.onended = () => { this.voices.delete(voice); pan.disconnect(); };
     return voice;
   }
 
-  stopVoice(v: Voice, when = this.ctx.currentTime, fade = 0.03) {
+  stopVoice(v: Voice, when = this.ctx.currentTime, fade = v.release ?? DEFAULT_RELEASE) {
     const g = v.env.gain;
     g.cancelScheduledValues(when);
     g.setValueAtTime(g.value, when);
-    g.linearRampToValueAtTime(0, when + fade);
+    // exponential-ish release; setTarget never quite reaches 0, so stop after ~5 time constants
+    g.setTargetAtTime(0, when, fade / 5);
     try { v.src.stop(when + fade + 0.01); } catch { /* already stopped */ }
   }
 

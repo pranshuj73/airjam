@@ -1,4 +1,4 @@
-// Live mode panel (#7): camera, hand overlay, parameter meters, focus, live recording.
+// Live controls panel (#7): camera, hand overlay, parameter meters, focus, live recording.
 import { useEffect, useRef } from 'react';
 import { cycleFocus, engineIfStarted, focusLabel, keySemis, pitchSemis, setLive, startAudio, vibeIndex } from '../controller';
 import { startLiveRecording, stopLiveRecording } from '../export';
@@ -62,7 +62,7 @@ export function Live() {
 
   return (
     <section className="panel live">
-      <h2>Live mode</h2>
+      <h2>Live controls</h2>
       <div className="cam">
         <video ref={video} playsInline muted className={ui.camera === 'on' ? '' : 'hidden'} />
         <canvas ref={overlay} className="overlay" />

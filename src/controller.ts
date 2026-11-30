@@ -4,7 +4,7 @@ import { get } from 'idb-keyval';
 import { Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
-import { currentScene, sampleKey, store, toast, updatePrefs, updateProject, updateScene, updateUi } from './store';
+import { currentScene, type LitSource, sampleKey, store, toast, updatePrefs, updateProject, updateScene, updateUi } from './store';
 import { snapSafePitch, VIBES } from './theory';
 import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
@@ -79,21 +79,43 @@ const kitOnGrid = (p: Project, g: GridIndex): Kit => p.kits.find((k) => k.id ===
 interface Held { voice: ReturnType<Engine['graph']['trigger']>; event?: PadEvent; startBeat: number }
 const held = new Map<string, Held>();
 
-function flash(grid: GridIndex, pad: number, on: boolean, by = -1) {
-  const key = `${grid}:${pad}`;
-  updateUi((u) => ({
-    litPads: on ? [...u.litPads.filter((k) => k !== key), key] : u.litPads.filter((k) => k !== key),
-    litBy: on ? { ...u.litBy, [key]: by } : u.litBy,
-  }));
+/** Light (source) or unlight (null) pads, in one store update. */
+function setLit(changes: [key: string, by: LitSource | null][]) {
+  if (!changes.length) return;
+  updateUi((u) => {
+    const keys = new Set(changes.map(([k]) => k));
+    const litBy = { ...u.litBy };
+    const litPads = u.litPads.filter((k) => !keys.has(k));
+    for (const [k, by] of changes) if (by !== null) { litPads.push(k); litBy[k] = by; }
+    return { litPads, litBy };
+  });
 }
 
+const flash = (grid: GridIndex, pad: number, on: boolean) => setLit([[`${grid}:${pad}`, on ? 'live' : null]]);
+
+// Playback lighting: scheduled windows in ctx time, applied by one rAF loop that writes the store only on change.
+interface PlaybackFlash { key: string; grid: GridIndex; kitId: string; by: LitSource; start: number; end: number }
+let flashes: PlaybackFlash[] = [];
+const playbackLit = new Set<string>();
+let flashRaf = 0;
+
 /** Light a pad while a recorded layer plays it (only if that kit is on the grid). */
-function playbackFlash(ev: PadEvent, layerIndex: number, delaySec: number, holdSec: number) {
-  setTimeout(() => {
-    if (store.get().project.gridKits[ev.grid] !== ev.kitId || !store.get().ui.playing) return;
-    flash(ev.grid, ev.pad, true, layerIndex);
-    setTimeout(() => { if (!held.has(`${ev.grid}:${ev.pad}`)) flash(ev.grid, ev.pad, false); }, Math.max(90, holdSec * 1000));
-  }, Math.max(0, delaySec * 1000));
+function playbackFlash(ev: PadEvent, by: LitSource, start: number, end: number) {
+  flashes.push({ key: `${ev.grid}:${ev.pad}`, grid: ev.grid, kitId: ev.kitId, by, start, end });
+  if (!flashRaf) flashRaf = requestAnimationFrame(flashFrame);
+}
+
+function flashFrame() {
+  const s = store.get();
+  const now = getEngine().ctx.currentTime;
+  flashes = flashes.filter((f) => f.end > now);
+  const on = new Map<string, LitSource>();
+  if (s.ui.playing) for (const f of flashes) if (f.start <= now && s.project.gridKits[f.grid] === f.kitId) on.set(f.key, f.by);
+  const changes: [string, LitSource | null][] = [];
+  for (const k of playbackLit) if (!on.has(k)) { playbackLit.delete(k); if (!held.has(k)) changes.push([k, null]); }
+  for (const [k, by] of on) if (!playbackLit.has(k)) { playbackLit.add(k); changes.push([k, by]); }
+  setLit(changes);
+  flashRaf = flashes.length || playbackLit.size ? requestAnimationFrame(flashFrame) : 0;
 }
 
 export function padDown(grid: GridIndex, pad: number) {
@@ -109,10 +131,11 @@ export function padDown(grid: GridIndex, pad: number) {
   updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
   let event: PadEvent | undefined;
   const beat = positionBeats();
-  if (s.ui.recording === 'on' && recordingLayerId) {
+  const recId = s.ui.recordingLayerId;
+  if (s.ui.recording === 'on' && recId) {
     event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25 };
     const ev = event;
-    updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recordingLayerId ? { ...l, events: [...l.events, ev] } : l)) }));
+    updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
   }
   held.set(key, { voice, event, startBeat: beat });
 }
@@ -125,13 +148,14 @@ export function padUp(grid: GridIndex, pad: number) {
   if (!h) return;
   const kit = kitOnGrid(store.get().project, grid);
   if (h.voice && kit.pads[pad].mode === 'hold') getEngine().graph.stopVoice(h.voice);
-  if (h.event && recordingLayerId) {
+  const recId = store.get().ui.recordingLayerId;
+  if (h.event && recId) {
     const loop = loopBeats();
     const dur = Math.max(0.0625, ((positionBeats() - h.startBeat) % loop + loop) % loop);
     const ev = h.event;
     updateScene(store.get().ui.sceneId, (sc) => ({
       ...sc,
-      layers: sc.layers.map((l) => (l.id === recordingLayerId ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
+      layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
     }));
   }
 }
@@ -155,7 +179,6 @@ export function cycleBank(dir: 1 | -1, grid: GridIndex = store.get().ui.activeGr
 let startAt = 0; // ctx time of beat 0 of the current loop cycle
 let scheduledUntil = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
-let recordingLayerId: string | null = null;
 const LOOKAHEAD = 0.12;
 
 const spb = () => 60 / store.get().project.bpm;
@@ -213,6 +236,7 @@ function tick() {
 
     // layer events
     if (from >= startAt) {
+      const layerIndex = new Map(sc.layers.map((x, i) => [x.id, i]));
       for (const raw of audibleLayers(sc)) {
         const l = effectiveQuantize(raw);
         for (const ev of l.events) {
@@ -226,7 +250,7 @@ function tick() {
           e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
             grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
           });
-          playbackFlash(ev, sc.layers.findIndex((x) => x.id === raw.id), t - now, pad.mode === 'hold' ? ev.dur * beatDur : 0.12);
+          playbackFlash(ev, raw.id === s.ui.recordingLayerId ? 'live' : layerIndex.get(raw.id)!, t, t + (pad.mode === 'hold' ? Math.max(0.09, ev.dur * beatDur) : 0.12));
         }
       }
     }
@@ -258,7 +282,7 @@ export async function play() {
 
 export function stop() {
   clearInterval(timer);
-  if (recordingLayerId) stopRecording();
+  if (store.get().ui.recordingLayerId) stopRecording();
   updateUi({ playing: false, recording: 'off', beat: 0, queuedSceneId: null });
   engine?.graph.stopAll();
 }
@@ -275,8 +299,8 @@ export async function toggleRecord() {
     id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
     quantize: s.prefs.trainingWheels ? 16 : 16,
   };
-  recordingLayerId = layer.id;
   updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, layer], redo: [] }));
+  updateUi({ recordingLayerId: layer.id });
   if (!s.ui.playing) {
     // 1-bar count-in, then the loop starts
     startAt = e.ctx.currentTime + 0.05 + 4 * spb();
@@ -308,9 +332,8 @@ function preRoll() {
 }
 
 export function stopRecording() {
-  const id = recordingLayerId;
-  recordingLayerId = null;
-  updateUi({ recording: 'off' });
+  const id = store.get().ui.recordingLayerId;
+  updateUi({ recording: 'off', recordingLayerId: null });
   if (!id) return;
   const sc = currentScene();
   const l = sc.layers.find((x) => x.id === id);
@@ -320,8 +343,17 @@ export function stopRecording() {
 export function undoLayer() {
   const sc = currentScene();
   if (!sc.layers.length) return;
-  if (recordingLayerId === sc.layers.at(-1)!.id) stopRecording();
+  if (store.get().ui.recordingLayerId === sc.layers.at(-1)!.id) stopRecording();
   updateScene(sc.id, (x) => ({ ...x, layers: x.layers.slice(0, -1), redo: [...x.redo, x.layers.at(-1)!] }));
+}
+
+export function patchLayer(id: string, patch: Partial<Layer>) {
+  updateScene(currentScene().id, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+}
+
+export function removeLayer(id: string) {
+  if (store.get().ui.recordingLayerId === id) stopRecording();
+  updateScene(currentScene().id, (sc) => ({ ...sc, layers: sc.layers.filter((l) => l.id !== id) }));
 }
 
 export function redoLayer() {

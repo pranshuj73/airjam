@@ -1,6 +1,6 @@
 // Default kits and per-kit pad content (labels + buffers).
 import { sliceChop } from './audio/chops';
-import { drumPadChokes, drumPadNames, instrumentOctave, renderDrumKit, renderInstrumentPads } from './audio/synth';
+import { drumPadChokes, drumPadNames, instrumentOctave, instrumentSustain, renderDrumKit, renderInstrumentPads } from './audio/synth';
 import { chordSet, noteSet, trainingSet, VIBES } from './theory';
 import type { Chop, DrumKit, DrumKitId, InstrumentId, Kit, MelodicKit, PadSettings, UserKit } from './types';
 import { defaultPad } from './types';
@@ -16,7 +16,7 @@ export function drumKit(source: DrumKitId, name: string): DrumKit {
 }
 
 export function melodicKit(instrument: InstrumentId, name: string, tonic = 'C', scale = 'aeolian', mode: 'chord' | 'note' = 'chord'): MelodicKit {
-  return { id: uid(), kind: 'melodic', name, instrument, tonic, scale, mode, pads: pads16(() => ({ mode: instrument === 'pad' ? 'hold' : 'oneshot' })) };
+  return { id: uid(), kind: 'melodic', name, instrument, tonic, scale, mode, pads: pads16(() => ({ mode: instrumentSustain(instrument) === 'oneshot' ? 'oneshot' : 'hold' })) };
 }
 
 export function userKit(name = 'My chops'): UserKit {
@@ -29,6 +29,10 @@ export function defaultKits(): Kit[] {
     drumKit('synth-acoustic', 'Studio Drums'),
     melodicKit('keys', 'Keys (chords)', 'A', 'aeolian', 'chord'),
     melodicKit('pad', 'Pad (chords)', 'A', 'aeolian', 'chord'),
+    melodicKit('strings', 'Strings (chords)', 'A', 'aeolian', 'chord'),
+    melodicKit('organ', 'Organ (chords)', 'A', 'aeolian', 'chord'),
+    melodicKit('supersaw', 'Supersaw (chords)', 'A', 'aeolian', 'chord'),
+    melodicKit('lead', 'Lead (notes)', 'A', 'aeolian', 'note'),
     melodicKit('bass', 'Bass (notes)', 'A', 'aeolian', 'note'),
     melodicKit('pluck', 'Pluck (notes)', 'A', 'aeolian', 'note'),
     userKit(),

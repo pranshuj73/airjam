@@ -91,7 +91,8 @@ airjam is a browser app. **Phase 1** is a keyboard pad instrument with a loop re
 
 ## Phase 2: Live mode + gesture control
 
-### Live mode (#6)
+### Live controls (#6)
+- Record and Live mode are merged into one screen (ADR-0005). Gesture/live-parameter changes are never recorded into layers.
 - Plays back the recorded track. A queued scene launches at the end of the current loop.
 - Pads stay playable over the track. Nothing is recorded unless a layer is armed.
 

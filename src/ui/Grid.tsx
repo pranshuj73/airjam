@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { padDown, padUp } from '../controller';
 import { GRID_LABELS } from '../keymap';
 import { padLabels } from '../kits';
-import { store, updateProject, updateUi, useStore } from '../store';
+import { type LitSource, store, updateProject, updateUi, useStore } from '../store';
 import type { GridIndex } from '../types';
 
 export function Grid({ grid }: { grid: GridIndex }) {
@@ -58,7 +58,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
               onDragOver={(e) => kit.kind === 'user' && e.preventDefault()}
               onDrop={(e) => onDrop(i, e)}
               tabIndex={-1}
-              style={lit.includes(key) ? layerColor(litBy[key] ?? -1) : undefined}
+              style={lit.includes(key) ? layerColor(litBy[key] ?? 'live') : undefined}
             >
               <span className="key">{GRID_LABELS[grid][i]}</span>
               <span className="label">{label}</span>
@@ -70,7 +70,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
   );
 }
 
-/** Live-mode highlight per source: a live key press is red; each recorded layer gets its own shade. */
+/** Live-mode highlight per source: a live key press (and the layer being recorded) is blue; each recorded layer gets its own shade. */
 export const LAYER_SHADES: [string, string][] = [
   ['#ff7a45', '#2a0d00'], // layer 1: orange-red
   ['#ff3d9a', '#fff'], // layer 2: pink
@@ -79,8 +79,11 @@ export const LAYER_SHADES: [string, string][] = [
   ['#ff9e7a', '#2a0d00'], // layer 5: salmon
   ['#d94dff', '#fff'], // layer 6: magenta
 ];
-function layerColor(by: number): React.CSSProperties {
-  const [bg, fg] = by < 0 ? ['#ff2d4f', '#fff'] : LAYER_SHADES[by % LAYER_SHADES.length];
+export const LIVE_SHADE: [string, string] = ['#2f7bff', '#fff'];
+/** Shade for a highlight source: a live key press / the layer being recorded, or a recorded layer's index. */
+export const layerShade = (by: LitSource) => (by === 'live' ? LIVE_SHADE : LAYER_SHADES[by % LAYER_SHADES.length]);
+function layerColor(by: LitSource): React.CSSProperties {
+  const [bg, fg] = layerShade(by);
   return { ['--lit' as string]: bg, ['--lit-fg' as string]: fg };
 }
 
