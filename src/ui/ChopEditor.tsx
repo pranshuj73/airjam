@@ -52,14 +52,13 @@ function addChop(sampleId: string, start: number, end: number) {
 }
 
 // Split a whole sample into n equal-length chops. Splitting again replaces the sample's previous
-// chops, reusing the kit they were on; the kit is then loaded onto the active grid.
+// chops, reusing the kit they were on. Loading the kit onto a grid is a separate step (loadKit).
 function splitEvenly(sampleId: string, name: string, duration: number, n: number) {
   const len = duration / n;
   const chops: Chop[] = Array.from({ length: n }, (_, i) => ({
     id: uid(), sampleId, start: i * len, end: (i + 1) * len, fadeIn: true, fadeOut: true, reverse: false, normalize: false,
   }));
   const padChops = Array.from({ length: 16 }, (_, i) => chops[i]?.id ?? null);
-  const grid = store.get().ui.activeGrid;
   updateProject((p) => {
     // Copies of the same file imported earlier count as this sample too.
     const same = new Set(p.samples.filter((s) => s.id === sampleId || (s.name === name && Math.abs(s.duration - duration) < 1e-3)).map((s) => s.id));
@@ -69,11 +68,26 @@ function splitEvenly(sampleId: string, name: string, duration: number, n: number
     const kits = prev
       ? p.kits.map((k) => (k.id === kit.id ? kit : k.kind === 'user' ? { ...k, padChops: k.padChops.map((c) => (c && old.has(c) ? null : c)) } : k))
       : [...p.kits.map((k) => (k.kind === 'user' ? { ...k, padChops: k.padChops.map((c) => (c && old.has(c) ? null : c)) } : k)), kit];
-    const gridKits = [...p.gridKits] as [string, string];
-    gridKits[grid] = kit.id;
-    return { ...p, chops: [...p.chops.filter((c) => !old.has(c.id)), ...chops], kits, gridKits };
+    return { ...p, chops: [...p.chops.filter((c) => !old.has(c.id)), ...chops], kits };
   });
-  toast(`Split into ${n} chops · loaded on the ${grid === 0 ? 'left' : 'right'} grid`);
+  toast(`Split into ${n} chops`);
+}
+
+// The user kit holding a sample's chops, if any.
+function kitForSample(sampleId: string): UserKit | undefined {
+  const p = store.get().project;
+  const ids = new Set(p.chops.filter((c) => c.sampleId === sampleId).map((c) => c.id));
+  const k = p.kits.find((k) => k.kind === 'user' && k.padChops.some((c) => c && ids.has(c)));
+  return k?.kind === 'user' ? k : undefined;
+}
+
+function loadKit(kitId: string, grid: 0 | 1) {
+  updateProject((p) => {
+    const gridKits = [...p.gridKits] as [string, string];
+    gridKits[grid] = kitId;
+    return { ...p, gridKits };
+  });
+  toast(`Loaded on the ${grid === 0 ? 'left' : 'right'} grid`);
 }
 
 const patchChop = (id: string, patch: Partial<Chop>) => updateProject((p) => ({ ...p, chops: p.chops.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
@@ -105,7 +119,6 @@ export function ChopEditor() {
   const [ghost, setGhost] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
   const [slices, setSlices] = useState(16);
-  const activeGrid = useStore((s) => s.ui.activeGrid);
   const [, force] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -243,7 +256,14 @@ export function ChopEditor() {
               onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
             <span>chops</span>
             <button onClick={() => splitEvenly(meta.id, meta.name, buf.duration, slices)}>Split</button>
-            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops · loads on the {activeGrid === 0 ? 'left' : 'right'} grid</span>
+            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops</span>
+            {kitForSample(meta.id) && (() => {
+              const kit = kitForSample(meta.id)!;
+              return (<>
+                <button onClick={() => loadKit(kit.id, 0)} disabled={project.gridKits[0] === kit.id}>Load on left grid</button>
+                <button onClick={() => loadKit(kit.id, 1)} disabled={project.gridKits[1] === kit.id}>Load on right grid</button>
+              </>);
+            })()}
           </div>
         )}
         {meta && !buf && <p className="hint">Decoding…</p>}
