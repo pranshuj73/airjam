@@ -49,6 +49,18 @@ function addChop(sampleId: string, start: number, end: number) {
   return chop.id;
 }
 
+// Split a whole sample into n equal-length chops and load them, in order, onto a fresh user kit.
+function splitEvenly(sampleId: string, name: string, duration: number, n: number) {
+  const len = duration / n;
+  const chops: Chop[] = Array.from({ length: n }, (_, i) => ({
+    id: uid(), sampleId, start: i * len, end: (i + 1) * len, fadeIn: true, fadeOut: true, reverse: false, normalize: false,
+  }));
+  const kit = userKit(name.replace(/\.[^.]+$/, ''));
+  kit.padChops = kit.padChops.map((_, i) => chops[i]?.id ?? null);
+  updateProject((p) => ({ ...p, chops: [...p.chops, ...chops], kits: [...p.kits, kit] }));
+  toast(`Split into ${n} chops on new kit "${kit.name}"`);
+}
+
 const patchChop = (id: string, patch: Partial<Chop>) => updateProject((p) => ({ ...p, chops: p.chops.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
 
 function deleteChop(id: string) {
@@ -77,6 +89,7 @@ export function ChopEditor() {
   const [drag, setDrag] = useState<{ kind: 'new' | 'start' | 'end' | 'pan'; x0: number; t0: number; chopId?: string; view0?: [number, number] } | null>(null);
   const [ghost, setGhost] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
+  const [slices, setSlices] = useState(16);
   const [, force] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -207,6 +220,16 @@ export function ChopEditor() {
           </select>
           <span className="hint">or drop files here · max 10 min</span>
         </div>
+        {meta && buf && (
+          <div className="row">
+            <span>Split evenly into</span>
+            <input type="number" min={1} max={16} value={slices} aria-label="Number of slices"
+              onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
+            <span>chops</span>
+            <button onClick={() => splitEvenly(meta.id, meta.name, buf.duration, slices)}>Split</button>
+            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · loads onto a new user kit</span>
+          </div>
+        )}
         {meta && !buf && <p className="hint">Decoding…</p>}
         <canvas
           ref={canvas}
