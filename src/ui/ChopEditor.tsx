@@ -51,12 +51,56 @@ function addChop(sampleId: string, start: number, end: number) {
   return chop.id;
 }
 
-// Split a whole sample into n equal-length chops. Splitting again replaces the sample's previous
-// chops, reusing the kit they were on. Loading the kit onto a grid is a separate step (loadKit).
-function splitEvenly(sampleId: string, name: string, duration: number, n: number) {
-  const len = duration / n;
-  const chops: Chop[] = Array.from({ length: n }, (_, i) => ({
-    id: uid(), sampleId, start: i * len, end: (i + 1) * len, fadeIn: true, fadeOut: true, reverse: false, normalize: false,
+const evenRegions = (duration: number, n: number): [number, number][] =>
+  Array.from({ length: n }, (_, i) => [(i * duration) / n, ((i + 1) * duration) / n]);
+
+// Find where each sound starts (energy jumps) between a and b seconds, and return up to 16 regions,
+// each running from its hit until the next hit or until the sound has faded. sensitivity is 0..1.
+function hitRegions(buf: AudioBuffer, a: number, b: number, sensitivity: number): [number, number][] {
+  const sr = buf.sampleRate, hop = 256, win = 512;
+  const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+  const i0 = Math.floor(a * sr), i1 = Math.min(Math.floor(b * sr), buf.length - win);
+  const db: number[] = [];
+  for (let i = i0; i < i1; i += hop) {
+    let e = 0;
+    for (const d of chans) for (let j = 0; j < win; j++) e += d[i + j] * d[i + j];
+    db.push(10 * Math.log10(e / (win * chans.length) + 1e-10));
+  }
+  if (!db.length) return [];
+  const top = Math.max(...db), floor = top - 40;
+  const rise = 12 - sensitivity * 9; // dB jump over the recent level needed to count as a hit
+  const minGap = Math.round((0.06 * sr) / hop);
+  const hits: { f: number; strength: number }[] = [];
+  const at = (f: number) => (f < 0 ? -100 : db[f]);
+  for (let f = 0; f < db.length; f++) {
+    if (db[f] < floor || db[f] < at(f - 1)) continue;
+    let before = Infinity;
+    for (let k = 1; k <= 8; k++) before = Math.min(before, at(f - k)); // ~50ms back, so slow attacks count too
+    const jump = db[f] - before;
+    if (jump < rise) continue;
+    const last = hits[hits.length - 1];
+    if (last && f - last.f < minGap) { last.strength = Math.max(last.strength, jump); continue; }
+    hits.push({ f, strength: jump });
+  }
+  const kept = [...hits].sort((x, y) => y.strength - x.strength).slice(0, 16).sort((x, y) => x.f - y.f);
+  const t = (f: number) => a + (f * hop) / sr;
+  return kept.map((h, k) => {
+    const next = k + 1 < kept.length ? kept[k + 1].f : db.length;
+    let peak = h.f;
+    for (let f = h.f; f < Math.min(next, h.f + 8); f++) if (db[f] > db[peak]) peak = f;
+    let end = peak;
+    while (end < next && db[end] > db[peak] - 30) end++;
+    return [Math.max(a, t(h.f) - 0.005), Math.min(b, t(end))] as [number, number];
+  }).filter(([s, e]) => e - s > 0.03);
+}
+
+// Replace a sample's chops with the given regions, in order, on its kit's pads. Splitting again
+// replaces the previous chops, reusing the kit they were on. Loading the kit onto a grid is a separate step (loadKit).
+function applySplit(sampleId: string, name: string, duration: number, regions: [number, number][]) {
+  const n = regions.length;
+  if (!n) { toast('No hits found · try more sensitivity or zoom to a busier part'); return; }
+  const chops: Chop[] = regions.map(([start, end]) => ({
+    id: uid(), sampleId, start, end, fadeIn: true, fadeOut: true, reverse: false, normalize: false,
   }));
   const padChops = Array.from({ length: 16 }, (_, i) => chops[i]?.id ?? null);
   updateProject((p) => {
@@ -119,6 +163,8 @@ export function ChopEditor() {
   const [ghost, setGhost] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
   const [slices, setSlices] = useState(16);
+  const [splitMode, setSplitMode] = useState<'hits' | 'even'>('hits');
+  const [sensitivity, setSensitivity] = useState(0.5);
   const [, force] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -251,12 +297,21 @@ export function ChopEditor() {
         </div>
         {meta && buf && (
           <div className="row">
-            <span>Split evenly into</span>
-            <input type="number" min={1} max={16} value={slices} aria-label="Number of slices"
-              onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
-            <span>chops</span>
-            <button onClick={() => splitEvenly(meta.id, meta.name, buf.duration, slices)}>Split</button>
-            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops</span>
+            <select value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'hits' | 'even')} aria-label="Auto-chop mode">
+              <option value="hits">Chop at each hit</option>
+              <option value="even">Split evenly</option>
+            </select>
+            {splitMode === 'hits' ? (<>
+              <label title="Higher finds quieter, softer hits">Sensitivity <input type="range" min={0} max={1} step={0.05} value={sensitivity} onChange={(e) => setSensitivity(+e.target.value)} /></label>
+              <button className="primary" onClick={() => applySplit(meta.id, meta.name, buf.duration, hitRegions(buf, view[0], view[1], sensitivity))}>Auto-chop</button>
+              <span className="hint">finds up to 16 sounds in the visible part ({view[0].toFixed(1)}–{view[1].toFixed(1)}s) · zoom to the bit you want · replaces this sample's chops</span>
+            </>) : (<>
+              <input type="number" min={1} max={16} value={slices} aria-label="Number of slices"
+                onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
+              <span>chops</span>
+              <button className="primary" onClick={() => applySplit(meta.id, meta.name, buf.duration, evenRegions(buf.duration, slices))}>Split</button>
+              <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops</span>
+            </>)}
           </div>
         )}
         {meta && !buf && <p className="hint">Decoding…</p>}
