@@ -17,6 +17,8 @@ async function importFile(file: File): Promise<string | null> {
   let buf: AudioBuffer;
   try { buf = await ctx.decodeAudioData(data.slice(0)); } catch { toast(`Can't decode ${file.name}`); return null; }
   if (buf.duration > MAX_SECONDS) { toast('Samples are limited to 10 minutes'); return null; }
+  const dup = store.get().project.samples.find((s) => s.name === file.name && Math.abs(s.duration - buf.duration) < 1e-3);
+  if (dup) { toast(`${file.name} is already imported`); return dup.id; }
   const id = uid();
   await set(sampleKey(id), data);
   samples.set(id, buf);
@@ -59,7 +61,9 @@ function splitEvenly(sampleId: string, name: string, duration: number, n: number
   const padChops = Array.from({ length: 16 }, (_, i) => chops[i]?.id ?? null);
   const grid = store.get().ui.activeGrid;
   updateProject((p) => {
-    const old = new Set(p.chops.filter((c) => c.sampleId === sampleId).map((c) => c.id));
+    // Copies of the same file imported earlier count as this sample too.
+    const same = new Set(p.samples.filter((s) => s.id === sampleId || (s.name === name && Math.abs(s.duration - duration) < 1e-3)).map((s) => s.id));
+    const old = new Set(p.chops.filter((c) => same.has(c.sampleId)).map((c) => c.id));
     const prev = p.kits.find((k) => k.kind === 'user' && k.padChops.some((c) => c && old.has(c)));
     const kit: UserKit = prev && prev.kind === 'user' ? { ...prev, padChops } : { ...userKit(name.replace(/\.[^.]+$/, '')), padChops };
     const kits = prev
