@@ -104,6 +104,7 @@ function Header() {
         )}
       </div>
       <span className="latency">{latency}</span>
+      <button onClick={() => updateUi({ chopEditor: true })} title="Import audio and chop it onto pads">Import &amp; chop</button>
       <div className="menu">
         <button onClick={() => setMenu(!menu)} aria-expanded={menu}>File ▾</button>
         {menu && (
@@ -111,7 +112,6 @@ function Header() {
             <button onClick={() => { toast('Rendering track…'); exportTrackWav().catch((e) => toast(e.message)); }}>Export track (WAV)</button>
             <button onClick={() => void exportBundle()}>Export project (.airjam)</button>
             <button onClick={() => fileInput.current?.click()}>Open project (.airjam)…</button>
-            <button onClick={() => updateUi({ chopEditor: true })}>Import &amp; chop samples…</button>
             <button onClick={fresh}>New project</button>
           </div>
         )}
