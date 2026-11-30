@@ -257,13 +257,6 @@ export function ChopEditor() {
             <span>chops</span>
             <button onClick={() => splitEvenly(meta.id, meta.name, buf.duration, slices)}>Split</button>
             <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops</span>
-            {kitForSample(meta.id) && (() => {
-              const kit = kitForSample(meta.id)!;
-              return (<>
-                <button onClick={() => loadKit(kit.id, 0)} disabled={project.gridKits[0] === kit.id}>Load on left grid</button>
-                <button onClick={() => loadKit(kit.id, 1)} disabled={project.gridKits[1] === kit.id}>Load on right grid</button>
-              </>);
-            })()}
           </div>
         )}
         {meta && !buf && <p className="hint">Decoding…</p>}
@@ -306,6 +299,18 @@ export function ChopEditor() {
           ))}
           {!project.chops.length && <span className="hint">No chops yet.</span>}
         </div>
+
+        {meta && (() => {
+          const kit = kitForSample(meta.id);
+          const on = (g: 0 | 1) => kit && project.gridKits[g] === kit.id;
+          return (
+            <footer className="modal-actions">
+              <span className="hint">{kit ? `Kit "${kit.name}" · ${on(0) ? 'on left grid' : on(1) ? 'on right grid' : 'not loaded'}` : 'Split or chop this sample to make a kit'}</span>
+              <button className="primary" onClick={() => kit && loadKit(kit.id, 0)} disabled={!kit || on(0)}>Load on left grid</button>
+              <button className="primary" onClick={() => kit && loadKit(kit.id, 1)} disabled={!kit || on(1)}>Load on right grid</button>
+            </footer>
+          );
+        })()}
       </div>
     </div>
   );

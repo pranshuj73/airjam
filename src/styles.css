@@ -149,3 +149,6 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; z-index: 30; }
 .meters .pname { cursor: pointer; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line, rgba(255,255,255,.1)); }
+.modal-actions .hint { margin-right: auto; }
+.modal-actions button:disabled { opacity: .4; cursor: default; }
