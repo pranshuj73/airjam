@@ -49,16 +49,27 @@ function addChop(sampleId: string, start: number, end: number) {
   return chop.id;
 }
 
-// Split a whole sample into n equal-length chops and load them, in order, onto a fresh user kit.
+// Split a whole sample into n equal-length chops. Splitting again replaces the sample's previous
+// chops, reusing the kit they were on; the kit is then loaded onto the active grid.
 function splitEvenly(sampleId: string, name: string, duration: number, n: number) {
   const len = duration / n;
   const chops: Chop[] = Array.from({ length: n }, (_, i) => ({
     id: uid(), sampleId, start: i * len, end: (i + 1) * len, fadeIn: true, fadeOut: true, reverse: false, normalize: false,
   }));
-  const kit = userKit(name.replace(/\.[^.]+$/, ''));
-  kit.padChops = kit.padChops.map((_, i) => chops[i]?.id ?? null);
-  updateProject((p) => ({ ...p, chops: [...p.chops, ...chops], kits: [...p.kits, kit] }));
-  toast(`Split into ${n} chops on new kit "${kit.name}"`);
+  const padChops = Array.from({ length: 16 }, (_, i) => chops[i]?.id ?? null);
+  const grid = store.get().ui.activeGrid;
+  updateProject((p) => {
+    const old = new Set(p.chops.filter((c) => c.sampleId === sampleId).map((c) => c.id));
+    const prev = p.kits.find((k) => k.kind === 'user' && k.padChops.some((c) => c && old.has(c)));
+    const kit: UserKit = prev && prev.kind === 'user' ? { ...prev, padChops } : { ...userKit(name.replace(/\.[^.]+$/, '')), padChops };
+    const kits = prev
+      ? p.kits.map((k) => (k.id === kit.id ? kit : k.kind === 'user' ? { ...k, padChops: k.padChops.map((c) => (c && old.has(c) ? null : c)) } : k))
+      : [...p.kits.map((k) => (k.kind === 'user' ? { ...k, padChops: k.padChops.map((c) => (c && old.has(c) ? null : c)) } : k)), kit];
+    const gridKits = [...p.gridKits] as [string, string];
+    gridKits[grid] = kit.id;
+    return { ...p, chops: [...p.chops.filter((c) => !old.has(c.id)), ...chops], kits, gridKits };
+  });
+  toast(`Split into ${n} chops · loaded on the ${grid === 0 ? 'left' : 'right'} grid`);
 }
 
 const patchChop = (id: string, patch: Partial<Chop>) => updateProject((p) => ({ ...p, chops: p.chops.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
@@ -90,6 +101,7 @@ export function ChopEditor() {
   const [ghost, setGhost] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
   const [slices, setSlices] = useState(16);
+  const activeGrid = useStore((s) => s.ui.activeGrid);
   const [, force] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -227,7 +239,7 @@ export function ChopEditor() {
               onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
             <span>chops</span>
             <button onClick={() => splitEvenly(meta.id, meta.name, buf.duration, slices)}>Split</button>
-            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · loads onto a new user kit</span>
+            <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops · loads on the {activeGrid === 0 ? 'left' : 'right'} grid</span>
           </div>
         )}
         {meta && !buf && <p className="hint">Decoding…</p>}
