@@ -49,7 +49,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
   position: sticky; top: 0; z-index: 5;
 }
 .topbar .pname { width: 160px; }
-.transport, .tw { display: flex; gap: 8px; align-items: center; }
+.transport { display: flex; gap: 8px; align-items: center; }
 .beats { display: inline-flex; gap: 4px; }
 .beats i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
 .beats i.on { background: var(--acc-2); }

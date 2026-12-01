@@ -1,10 +1,9 @@
 // Live controls panel (#7): camera, hand overlay, parameter meters, focus, live recording.
 import { useEffect, useRef } from 'react';
-import { cycleFocus, engineIfStarted, focusLabel, keySemis, pitchSemis, setLive, startAudio, vibeIndex } from '../controller';
+import { cycleFocus, engineIfStarted, focusLabel, keySemis, pitchSemis, setLive, startAudio } from '../controller';
 import { startLiveRecording, stopLiveRecording } from '../export';
 import { lastHands, startCamera, stopCamera } from '../gestures';
 import { updatePrefs, updateUi, useStore } from '../store';
-import { VIBES } from '../theory';
 import { LIVE_PARAMS, type LiveParam } from '../types';
 
 const NAMES: Record<LiveParam, string> = { volume: 'Volume', filter: 'Filter', pitch: 'Pitch', key: 'Chord / key', fx: 'Reverb + delay' };
@@ -42,7 +41,7 @@ export function Live() {
 
   const display = (p: LiveParam, v: number) => {
     if (p === 'pitch') { const s = pitchSemis(v); return `${s > 0 ? '+' : ''}${s} st`; }
-    if (p === 'key') return prefs.trainingWheels ? VIBES[vibeIndex(v)].name : `${keySemis(v) > 0 ? '+' : ''}${keySemis(v)} st`;
+    if (p === 'key') return `${keySemis(v) > 0 ? '+' : ''}${keySemis(v)} st`;
     return `${Math.round(v * 100)}%`;
   };
 
@@ -100,7 +99,6 @@ export function Live() {
           </li>
         ))}
       </ul>
-      {prefs.trainingWheels && <p className="hint">Training wheels: chord/key swaps the vibe, pitch moves in octaves and fifths, and ranges are capped.</p>}
 
       <div className="row">
         <button className={ui.liveRecording ? 'rec on' : 'rec'} onClick={toggleLiveRec}>{ui.liveRecording ? '■ Stop & save recording' : '● Record performance'}</button>

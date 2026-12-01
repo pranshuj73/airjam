@@ -9,7 +9,6 @@ export function Timeline() {
   // narrow selectors: the beat changes every tick and is only read by <Playhead/>
   const recordingLayerId = useStore((s) => s.ui.recordingLayerId);
   const focus = useStore((s) => s.ui.focus);
-  const tw = useStore((s) => s.prefs.trainingWheels);
   const scene = useStore((s) => currentScene(s));
   const L = loopBeats(scene);
   const pct = (beats: number) => `${(beats / L) * 100}%`;
@@ -47,8 +46,7 @@ export function Timeline() {
                 <input type="range" min={0} max={1.5} step={0.01} value={l.volume} onChange={(e) => patchLayer(l.id, { volume: +e.target.value })} aria-label="Layer volume" title="Volume" />
                 <select
                   value={l.quantize ?? ''}
-                  disabled={tw}
-                  title={tw ? 'Training wheels: always quantized' : 'Quantize'}
+                  title="Quantize"
                   onChange={(e) => patchLayer(l.id, { quantize: (e.target.value === '' ? null : +e.target.value) as QuantizeGrid })}
                 >
                   <option value="">Off</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option>

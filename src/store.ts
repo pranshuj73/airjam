@@ -24,7 +24,7 @@ export function newProject(): Project {
   };
 }
 
-export const DEFAULT_PREFS: Prefs = { trainingWheels: false, oneHandMode: false, swapHands: false, gpu: true, vibe: 0 };
+export const DEFAULT_PREFS: Prefs = { oneHandMode: false, swapHands: false, gpu: true };
 
 export type LitSource = number | 'live';
 

@@ -7,16 +7,12 @@ import type { GridIndex } from '../types';
 
 export function Grid({ grid }: { grid: GridIndex }) {
   const project = useStore((s) => s.project);
-  const prefs = useStore((s) => s.prefs);
   const active = useStore((s) => s.ui.activeGrid === grid);
   const lit = useStore((s) => s.ui.litPads);
   const litBy = useStore((s) => s.ui.litBy);
   const selected = useStore((s) => s.ui.selectedPad);
   const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
-  const labels = useMemo(
-    () => padLabels(kit, project.chops, { on: prefs.trainingWheels, vibe: prefs.vibe }),
-    [kit, project.chops, prefs.trainingWheels, prefs.vibe],
-  );
+  const labels = useMemo(() => padLabels(kit, project.chops), [kit, project.chops]);
 
   const setKit = (id: string) =>
     updateProject((p) => {

@@ -1,11 +1,10 @@
 // The app controller: pads, transport/looper, scenes and live parameters.
 // UI components call these functions; state lives in store.ts.
 import { get } from 'idb-keyval';
-import { Engine, type Bus } from './audio/engine';
+import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
-import { currentScene, type LitSource, sampleKey, store, toast, updatePrefs, updateProject, updateScene, updateUi } from './store';
-import { snapSafePitch, VIBES } from './theory';
+import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
 
@@ -17,6 +16,7 @@ let clicks: AudioBuffer[] = [];
 export function getEngine(): Engine {
   if (!engine) {
     engine = new Engine(store.get().project.bpm);
+    engine.graph.sidechain = store.get().project.sidechain ?? DEFAULT_SIDECHAIN;
     renderClicks().then((c) => (clicks = c));
     applyAllLive();
   }
@@ -31,8 +31,6 @@ export async function startAudio() {
 }
 
 // ---------- buffers ----------
-
-const training = () => ({ on: store.get().prefs.trainingWheels, vibe: store.get().prefs.vibe });
 
 export async function loadSamples() {
   const e = getEngine();
@@ -51,24 +49,22 @@ export function ensureBuffers(): Promise<void> {
   rendering = rendering.then(async () => {
     const e = getEngine();
     const { project } = store.get();
-    const tw = training();
     await Promise.all(project.kits.map(async (kit) => {
-      const sig = kitSignature(kit, project.chops, tw) + ':' + project.samples.length;
+      const sig = kitSignature(kit, project.chops) + ':' + project.samples.length;
       if (signatures.get(kit.id) === sig && e.buffers.has(kit.id)) return;
       signatures.set(kit.id, sig);
-      e.buffers.set(kit.id, await renderKit(e.ctx, kit, project.chops, samples, tw));
+      e.buffers.set(kit.id, await renderKit(e.ctx, kit, project.chops, samples));
     }));
   }).catch((err) => { console.error(err); toast('Sound rendering failed'); });
   return rendering;
 }
 
-// Re-render when kits, chops or training wheels change.
-let lastKits: Project['kits'] | null = null, lastChops: Project['chops'] | null = null, lastTw = '';
+// Re-render when kits or chops change.
+let lastKits: Project['kits'] | null = null, lastChops: Project['chops'] | null = null;
 store.subscribe(() => {
   const s = store.get();
-  const tw = `${s.prefs.trainingWheels}:${s.prefs.vibe}`;
-  if (!engine || (s.project.kits === lastKits && s.project.chops === lastChops && tw === lastTw)) return;
-  lastKits = s.project.kits; lastChops = s.project.chops; lastTw = tw;
+  if (!engine || (s.project.kits === lastKits && s.project.chops === lastChops)) return;
+  lastKits = s.project.kits; lastChops = s.project.chops;
   ensureBuffers();
 });
 
@@ -202,10 +198,6 @@ export function quantizedTime(ev: PadEvent, l: Layer, loop: number) {
   return (Math.round(ev.time / step) * step) % loop;
 }
 
-function effectiveQuantize(l: Layer) {
-  return store.get().prefs.trainingWheels ? { ...l, quantize: l.quantize ?? 16 } : l;
-}
-
 function tick() {
   const e = getEngine();
   const s = store.get();
@@ -238,7 +230,7 @@ function tick() {
     if (from >= startAt) {
       const layerIndex = new Map(sc.layers.map((x, i) => [x.id, i]));
       for (const raw of audibleLayers(sc)) {
-        const l = effectiveQuantize(raw);
+        const l = raw;
         for (const ev of l.events) {
           const t = startAt + quantizedTime(ev, l, L) * beatDur;
           if (t < from || t >= to) continue;
@@ -297,7 +289,7 @@ export async function toggleRecord() {
   const sc = currentScene();
   const layer: Layer = {
     id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
-    quantize: s.prefs.trainingWheels ? 16 : 16,
+    quantize: 16,
   };
   updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, layer], redo: [] }));
   updateUi({ recordingLayerId: layer.id });
@@ -391,6 +383,11 @@ export function setBpm(bpm: number) {
   e?.graph.setBpm(b);
 }
 
+export function setSidechain(v: number) {
+  updateProject((p) => ({ ...p, sidechain: v }));
+  if (engine) engine.graph.sidechain = v;
+}
+
 // ---------- live parameters & gestures (#7) ----------
 
 const focusKey = (f: FocusTarget) => (f.kind === 'master' ? 'master' : f.kind === 'grid' ? `grid${f.grid}` : `layer:${f.layerId}`);
@@ -400,28 +397,8 @@ function liveBusValue(layerId: string, p: LiveParam) {
   return busValues.get(`layer:${layerId}`)?.[p] ?? (p === 'volume' ? 1 : 0);
 }
 
-/** Training-wheels caps so the mix never clips or turns to mush. */
-function cap(p: LiveParam, v: number) {
-  if (!store.get().prefs.trainingWheels) return v;
-  if (p === 'volume') return Math.min(v, 0.9);
-  if (p === 'filter') return Math.max(v, 0.3);
-  if (p === 'fx') return Math.min(v, 0.5);
-  return v;
-}
-
-export const pitchSemis = (v: number) => {
-  const st = Math.round((v - 0.5) * 24);
-  return store.get().prefs.trainingWheels ? snapSafePitch(st) : st;
-};
+export const pitchSemis = (v: number) => Math.round((v - 0.5) * 24);
 export const keySemis = (v: number) => Math.round((v - 0.5) * 12);
-/** Point the chord/key meter at the current vibe (training wheels). */
-export function syncKeyToVibe() {
-  const v = (store.get().prefs.vibe + 0.5) / VIBES.length;
-  updateUi((u) => ({ live: { ...u.live, key: v } }));
-}
-
-export const vibeIndex = (v: number) => Math.min(VIBES.length - 1, Math.floor(v * VIBES.length));
-
 let keyTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Seconds until the next bar line (0 when stopped). */
@@ -432,24 +409,19 @@ function untilNextBar() {
 }
 
 export function setLive(p: LiveParam, raw: number) {
-  const v = cap(p, Math.min(1, Math.max(0, raw)));
+  const v = Math.min(1, Math.max(0, raw));
   const s = store.get();
   const e = getEngine();
   const t = e.ctx.currentTime;
   updateUi((u) => ({ live: { ...u.live, [p]: v } }));
   if (p === 'pitch') { e.graph.pitch = pitchSemis(v); e.graph.retune(t); return; }
   if (p === 'key') {
-    // key/vibe change lands on the next bar (#7)
+    // key change lands on the next bar (#7)
     clearTimeout(keyTimer);
     const wait = untilNextBar();
     keyTimer = setTimeout(() => {
-      if (store.get().prefs.trainingWheels) {
-        const vi = vibeIndex(v);
-        if (vi !== store.get().prefs.vibe) updatePrefs({ vibe: vi });
-      } else {
-        e.graph.keyShift = keySemis(v);
-        e.graph.retune();
-      }
+      e.graph.keyShift = keySemis(v);
+      e.graph.retune();
     }, Math.max(0, wait * 1000 - 30));
     return;
   }

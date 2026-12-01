@@ -5,22 +5,26 @@ import { instrumentPlayback, makeImpulse } from './synth';
 
 /** Release for voices without their own (drums, chops). */
 const DEFAULT_RELEASE = 0.03;
+export const DEFAULT_SIDECHAIN = 0.6;
 
 /** A mix bus: input → low-pass → gain → out, with a post-filter FX send. */
 export class Bus {
   readonly input: GainNode;
+  /** sidechain ducking gain, pumped by kick hits on the other grid */
+  readonly duck: GainNode;
   readonly filter: BiquadFilterNode;
   readonly gain: GainNode;
   readonly send: GainNode;
   constructor(ctx: BaseAudioContext, out: AudioNode, fx: AudioNode) {
     this.input = ctx.createGain();
+    this.duck = ctx.createGain();
     this.filter = ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
     this.filter.frequency.value = 20000;
     this.gain = ctx.createGain();
     this.send = ctx.createGain();
     this.send.gain.value = 0;
-    this.input.connect(this.filter).connect(this.gain).connect(out);
+    this.input.connect(this.duck).connect(this.filter).connect(this.gain).connect(out);
     this.filter.connect(this.send).connect(fx);
   }
   set(param: 'volume' | 'filter' | 'fx', v: number, t: number) {
@@ -28,7 +32,7 @@ export class Bus {
     if (param === 'filter') this.filter.frequency.setTargetAtTime(filterHz(v), t, 0.02);
     if (param === 'fx') this.send.gain.setTargetAtTime(v, t, 0.03);
   }
-  dispose() { this.input.disconnect(); this.filter.disconnect(); this.gain.disconnect(); this.send.disconnect(); }
+  dispose() { this.input.disconnect(); this.duck.disconnect(); this.filter.disconnect(); this.gain.disconnect(); this.send.disconnect(); }
 }
 
 /** 0..1 → 80Hz..20kHz, exponential. */
@@ -80,8 +84,12 @@ export class Graph {
   /** semitone offsets */
   pitch = 0;
   keyShift = 0;
+  /** sidechain duck depth 0..1 */
+  sidechain = DEFAULT_SIDECHAIN;
+  private bpm: number;
 
   constructor(readonly ctx: BaseAudioContext, bpm: number) {
+    this.bpm = bpm;
     this.out = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -3; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.1;
@@ -91,7 +99,7 @@ export class Graph {
     this.grids = [new Bus(ctx, this.master.input, this.fx.input), new Bus(ctx, this.master.input, this.fx.input)];
   }
 
-  setBpm(bpm: number) { this.fx.delay.delayTime.setTargetAtTime((60 / bpm) * 0.75, this.ctx.currentTime, 0.05); }
+  setBpm(bpm: number) { this.bpm = bpm; this.fx.delay.delayTime.setTargetAtTime((60 / bpm) * 0.75, this.ctx.currentTime, 0.05); }
 
   layerBus(layerId: string, grid: GridIndex): Bus {
     const key = `${layerId}:${grid}`;
@@ -132,10 +140,23 @@ export class Graph {
       }
     }
     src.start(when);
+    if (pad.sidechain) this.pump(o.grid, when);
     if (o.holdFor !== undefined) this.stopVoice(voice, when + o.holdFor);
     this.voices.add(voice);
     src.onended = () => { this.voices.delete(voice); pan.disconnect(); };
     return voice;
+  }
+
+  /** Duck the other grid: snap down on the hit, swell back over about an eighth note. */
+  private pump(from: GridIndex, when: number) {
+    if (this.sidechain <= 0) return;
+    const g = this.grids[from === 0 ? 1 : 0].duck.gain;
+    const floor = Math.max(0.0001, 1 - this.sidechain);
+    const back = (60 / this.bpm) * 0.5;
+    g.cancelScheduledValues(when);
+    g.setValueAtTime(g.value, when);
+    g.linearRampToValueAtTime(floor, when + 0.005);
+    g.setTargetAtTime(1, when + 0.02, back / 3);
   }
 
   stopVoice(v: Voice, when = this.ctx.currentTime, fade = v.release ?? DEFAULT_RELEASE) {

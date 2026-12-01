@@ -1,11 +1,11 @@
+import { DEFAULT_SIDECHAIN } from '../audio/engine';
 import { useEffect, useRef, useState } from 'react';
 import {
-  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, startAudio, syncKeyToVibe, switchGrid, toggleRecord, togglePlay, undoLayer,
+  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
-import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
-import { VIBES } from '../theory';
+import { newProject, store, toast, updateProject, updateUi, useStore } from '../store';
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
@@ -61,7 +61,6 @@ function useKeyboard() {
 function Header() {
   const ui = useStore((s) => s.ui);
   const project = useStore((s) => s.project);
-  const prefs = useStore((s) => s.prefs);
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [latency, setLatency] = useState<string>('');
@@ -103,16 +102,7 @@ function Header() {
         <span className="beats" aria-label="Beat">{[0, 1, 2, 3].map((b) => <i key={b} className={ui.playing && b === beatInBar ? 'on' : ''} />)}</span>
         <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
         <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
-      </div>
-      <div className="tw">
-        <label title="Opt-in: curated chords that always sound good, safe gesture ranges">
-          <input type="checkbox" checked={prefs.trainingWheels} onChange={(e) => { updatePrefs({ trainingWheels: e.target.checked }); syncKeyToVibe(); }} /> Training wheels
-        </label>
-        {prefs.trainingWheels && (
-          <select value={prefs.vibe} onChange={(e) => { updatePrefs({ vibe: +e.target.value }); setBpm(VIBES[+e.target.value].bpm); syncKeyToVibe(); }} aria-label="Vibe">
-            {VIBES.map((v, i) => <option key={v.name} value={i}>{v.name}</option>)}
-          </select>
-        )}
+        <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
       </div>
       <span className="latency">{latency}</span>
       <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>

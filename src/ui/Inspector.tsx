@@ -2,7 +2,6 @@ import { Mode, Note } from 'tonal';
 import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
-import { VIBES } from '../theory';
 import type { InstrumentId, Kit, PadSettings } from '../types';
 
 const TONICS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -14,8 +13,6 @@ function patchKit(id: string, fn: (k: Kit) => Kit) {
 export function Inspector() {
   const project = useStore((s) => s.project);
   const ui = useStore((s) => s.ui);
-  const tw = useStore((s) => s.prefs.trainingWheels);
-  const vibe = useStore((s) => s.prefs.vibe);
   const grid = ui.selectedPad?.grid ?? ui.activeGrid;
   const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
   const padIdx = ui.selectedPad?.grid === grid ? ui.selectedPad.pad : null;
@@ -60,9 +57,6 @@ export function Inspector() {
               <option value="note">Single notes (note mode)</option>
             </select>
           </label>
-          {tw ? (
-            <p className="hint">Training wheels is on: pads follow the <b>{VIBES[vibe].name}</b> vibe. Key and scale are locked.</p>
-          ) : (
             <div className="row">
               <label>Key
                 <select value={kit.tonic} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, tonic: e.target.value }))}>
@@ -75,7 +69,6 @@ export function Inspector() {
                 </select>
               </label>
             </div>
-          )}
           <p className="hint">Notes in key: {Mode.notes(kit.scale, kit.tonic).map((n) => Note.pitchClass(n)).join(' ')}</p>
         </>
       )}
@@ -107,6 +100,9 @@ export function Inspector() {
               <option value="">None</option>
               {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
+          </label>
+          <label title="Hitting this pad ducks the other grid">
+            <input type="checkbox" checked={!!pad.sidechain} onChange={(e) => setPad({ sidechain: e.target.checked })} /> Sidechain trigger
           </label>
         </div>
       ) : <p className="hint">Press or click a pad to edit it.</p>}

@@ -34,7 +34,6 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords from a key and scale) or *note mode* (single scale notes). Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
 - **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume and quantize controls.
-- **Training wheels** (top bar): an opt-in mode for non-musicians. Melodic pads hold curated chords from a *vibe* (happy, chill, dark, hype, dreamy, groovy), so every combination sounds good. Gestures are kept in safe ranges.
 
 ## Gestures
 
@@ -44,8 +43,8 @@ Press **Start camera** in the Live controls panel. Gesture moves are not recorde
 |---|---|
 | 1 | volume |
 | 2 | filter |
-| 3 | pitch (±12 semitones; octaves and fifths only with training wheels) |
-| 4 | chord / key (transposes on the next bar; with training wheels it swaps the vibe) |
+| 3 | pitch (±12 semitones) |
+| 4 | chord / key (transposes on the next bar) |
 | 5 | reverb + delay |
 | fist | release |
 
@@ -67,7 +66,7 @@ src/
   audio/engine.ts   buses, voices, choke groups (plain Web Audio)
   audio/synth.ts    built-in drum kits + instruments, rendered offline
   audio/chops.ts    chop slicing, waveform peaks
-  theory.ts         chord/note sets, training-wheels vibes (tonal.js)
+  theory.ts         chord/note sets (tonal.js)
   kits.ts           default kits, pad content
   controller.ts     pads, looper/scenes, live parameters
   gestures.ts       MediaPipe hand tracking → parameter selection and value

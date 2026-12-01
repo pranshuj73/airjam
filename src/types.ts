@@ -9,9 +9,11 @@ export interface PadSettings {
   pan: number; // -1..1
   mode: TriggerMode;
   choke: number | null; // choke group id
+  /** hitting this pad ducks the other grid (sidechain pump) */
+  sidechain?: boolean;
 }
 
-export type InstrumentId = 'keys' | 'pad' | 'strings' | 'organ' | 'lead' | 'supersaw' | 'bass' | 'pluck';
+export type InstrumentId = 'keys' | 'pad' | 'strings' | 'organ' | 'lead' | 'supersaw' | 'bass' | 'pluck' | 'guitar';
 export type DrumKitId = 'synth-808' | 'synth-acoustic';
 export type MelodicMode = 'chord' | 'note';
 
@@ -96,6 +98,8 @@ export interface Project {
   name: string;
   bpm: number;
   metronome: boolean;
+  /** sidechain duck depth 0..1 (missing = default) */
+  sidechain?: number;
   kits: Kit[];
   /** kit id loaded on each grid (the grid's bank) */
   gridKits: [string, string];
@@ -111,11 +115,9 @@ export const LIVE_PARAMS: LiveParam[] = ['volume', 'filter', 'pitch', 'key', 'fx
 export type FocusTarget = { kind: 'master' } | { kind: 'grid'; grid: GridIndex } | { kind: 'layer'; layerId: string };
 
 export interface Prefs {
-  trainingWheels: boolean;
   oneHandMode: boolean;
   swapHands: boolean;
   gpu: boolean;
-  vibe: number; // index into VIBES
 }
 
 export const defaultPad = (): PadSettings => ({ gain: 1, pitch: 0, pan: 0, mode: 'oneshot', choke: null });

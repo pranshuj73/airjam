@@ -1,7 +1,7 @@
 // Default kits and per-kit pad content (labels + buffers).
 import { sliceChop } from './audio/chops';
-import { drumPadChokes, drumPadNames, instrumentOctave, instrumentSustain, renderDrumKit, renderInstrumentPads } from './audio/synth';
-import { chordSet, noteSet, trainingSet, VIBES } from './theory';
+import { drumPadChokes, drumPadNames, drumPadSidechain, instrumentOctave, instrumentSustain, renderDrumKit, renderInstrumentPads } from './audio/synth';
+import { chordSet, noteSet } from './theory';
 import type { Chop, DrumKit, DrumKitId, InstrumentId, Kit, MelodicKit, PadSettings, UserKit } from './types';
 import { defaultPad } from './types';
 
@@ -11,8 +11,8 @@ const pads16 = (f: (i: number) => Partial<PadSettings> = () => ({})): PadSetting
   Array.from({ length: 16 }, (_, i) => ({ ...defaultPad(), ...f(i) }));
 
 export function drumKit(source: DrumKitId, name: string): DrumKit {
-  const chokes = drumPadChokes(source);
-  return { id: uid(), kind: 'drums', name, source, pads: pads16((i) => ({ choke: chokes[i] })) };
+  const chokes = drumPadChokes(source), sc = drumPadSidechain(source);
+  return { id: uid(), kind: 'drums', name, source, pads: pads16((i) => ({ choke: chokes[i], sidechain: sc[i] })) };
 }
 
 export function melodicKit(instrument: InstrumentId, name: string, tonic = 'C', scale = 'aeolian', mode: 'chord' | 'note' = 'chord'): MelodicKit {
@@ -32,6 +32,7 @@ export function defaultKits(): Kit[] {
     melodicKit('strings', 'Strings (chords)', 'A', 'aeolian', 'chord'),
     melodicKit('organ', 'Organ (chords)', 'A', 'aeolian', 'chord'),
     melodicKit('supersaw', 'Supersaw (chords)', 'A', 'aeolian', 'chord'),
+    melodicKit('guitar', 'Electric guitar (chords)', 'A', 'aeolian', 'chord'),
     melodicKit('lead', 'Lead (notes)', 'A', 'aeolian', 'note'),
     melodicKit('bass', 'Bass (notes)', 'A', 'aeolian', 'note'),
     melodicKit('pluck', 'Pluck (notes)', 'A', 'aeolian', 'note'),
@@ -39,15 +40,8 @@ export function defaultKits(): Kit[] {
   ];
 }
 
-export interface Training { on: boolean; vibe: number }
-
 /** What each pad of a melodic kit plays. */
-export function melodicContent(kit: MelodicKit, tw: Training): { label: string; notes: number[] }[] {
-  if (tw.on && kit.mode === 'chord') return trainingSet(VIBES[tw.vibe % VIBES.length]).map((c) => ({ label: c.label, notes: c.midi }));
-  if (tw.on && kit.mode === 'note') {
-    const v = VIBES[tw.vibe % VIBES.length];
-    return noteSet(v.tonic, v.scale, instrumentOctave(kit.instrument)).map((n) => ({ label: n.label, notes: [n.midi] }));
-  }
+export function melodicContent(kit: MelodicKit): { label: string; notes: number[] }[] {
   if (kit.mode === 'chord') {
     const shift = kit.instrument === 'bass' ? -12 : 0;
     return chordSet(kit.tonic, kit.scale).map((c) => ({ label: c.label, notes: c.midi.map((m) => m + shift) }));
@@ -55,16 +49,16 @@ export function melodicContent(kit: MelodicKit, tw: Training): { label: string; 
   return noteSet(kit.tonic, kit.scale, instrumentOctave(kit.instrument)).map((n) => ({ label: n.label, notes: [n.midi] }));
 }
 
-export function padLabels(kit: Kit, chops: Chop[], tw: Training): string[] {
+export function padLabels(kit: Kit, chops: Chop[]): string[] {
   if (kit.kind === 'drums') return drumPadNames(kit.source);
-  if (kit.kind === 'melodic') return melodicContent(kit, tw).map((c) => c.label);
+  if (kit.kind === 'melodic') return melodicContent(kit).map((c) => c.label);
   return kit.padChops.map((id, i) => (id ? `chop ${chops.findIndex((c) => c.id === id) + 1}` : `·${i + 1}`));
 }
 
 /** Content signature: buffers only need re-rendering when this changes. */
-export function kitSignature(kit: Kit, chops: Chop[], tw: Training): string {
+export function kitSignature(kit: Kit, chops: Chop[]): string {
   if (kit.kind === 'drums') return kit.source;
-  if (kit.kind === 'melodic') return JSON.stringify([kit.instrument, kit.tonic, kit.scale, kit.mode, tw.on, tw.on ? tw.vibe : 0]);
+  if (kit.kind === 'melodic') return JSON.stringify([kit.instrument, kit.tonic, kit.scale, kit.mode]);
   return JSON.stringify(kit.padChops.map((id) => chops.find((c) => c.id === id) ?? null));
 }
 
@@ -75,13 +69,12 @@ export async function renderKit(
   kit: Kit,
   chops: Chop[],
   samples: Map<string, AudioBuffer>,
-  tw: Training,
 ): Promise<(AudioBuffer | null)[]> {
   if (kit.kind === 'drums') {
     if (!drumCache.has(kit.source)) drumCache.set(kit.source, renderDrumKit(kit.source));
     return drumCache.get(kit.source)!;
   }
-  if (kit.kind === 'melodic') return renderInstrumentPads(kit.instrument, melodicContent(kit, tw).map((c) => c.notes));
+  if (kit.kind === 'melodic') return renderInstrumentPads(kit.instrument, melodicContent(kit).map((c) => c.notes));
   return kit.padChops.map((id) => {
     const chop = chops.find((c) => c.id === id);
     const src = chop && samples.get(chop.sampleId);

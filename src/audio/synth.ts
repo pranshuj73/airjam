@@ -29,7 +29,7 @@ function env(ctx: BaseAudioContext, peak: number, attack: number, decay: number,
 
 // ---------- drums ----------
 
-interface DrumVoice { name: string; seconds: number; build: (ctx: OfflineAudioContext) => void; choke?: number }
+interface DrumVoice { name: string; seconds: number; build: (ctx: OfflineAudioContext) => void; choke?: number; sidechain?: boolean }
 
 function kick(f0: number, f1: number, decay: number, click = 0.3): DrumVoice['build'] {
   return (ctx) => {
@@ -81,7 +81,7 @@ const subdrop: DrumVoice['build'] = (ctx) => tone(ctx, 90, 0.9, 1.2, 'sine', 0.4
 
 const KITS: Record<DrumKitId, DrumVoice[]> = {
   'synth-808': [
-    { name: 'Kick', seconds: 0.9, build: kick(160, 45, 0.8, 0.1) },
+    { name: 'Kick', seconds: 0.9, build: kick(160, 45, 0.8, 0.1), sidechain: true },
     { name: 'Snare', seconds: 0.4, build: snare(220, 1800, 0.22) },
     { name: 'Clap', seconds: 0.4, build: clap },
     { name: 'Rim', seconds: 0.2, build: rim },
@@ -96,10 +96,10 @@ const KITS: Record<DrumKitId, DrumVoice[]> = {
     { name: 'Ride', seconds: 1.0, build: cymbal(0.8, 9000) },
     { name: 'Zap', seconds: 0.3, build: zap },
     { name: 'Sub drop', seconds: 1.4, build: subdrop },
-    { name: 'Kick short', seconds: 0.4, build: kick(200, 55, 0.25, 0.4) },
+    { name: 'Kick short', seconds: 0.4, build: kick(200, 55, 0.25, 0.4), sidechain: true },
   ],
   'synth-acoustic': [
-    { name: 'Kick', seconds: 0.5, build: kick(120, 55, 0.35, 0.5) },
+    { name: 'Kick', seconds: 0.5, build: kick(120, 55, 0.35, 0.5), sidechain: true },
     { name: 'Snare', seconds: 0.4, build: snare(190, 2500, 0.18) },
     { name: 'Snare ghost', seconds: 0.2, build: (c) => noiseHit(c, 2500, 0.25, 0.08, 'highpass') },
     { name: 'Rim', seconds: 0.2, build: rim },
@@ -120,6 +120,7 @@ const KITS: Record<DrumKitId, DrumVoice[]> = {
 
 export const drumPadNames = (id: DrumKitId) => KITS[id].map((v) => v.name);
 export const drumPadChokes = (id: DrumKitId) => KITS[id].map((v) => v.choke ?? null);
+export const drumPadSidechain = (id: DrumKitId) => KITS[id].map((v) => !!v.sidechain);
 
 export function renderDrumKit(id: DrumKitId): Promise<AudioBuffer[]> {
   return Promise.all(KITS[id].map((v) => render(v.seconds, v.build)));
@@ -177,6 +178,35 @@ function vibrato(ctx: BaseAudioContext, targets: OscillatorNode[], rate: number,
   const d = ctx.createGain(); d.gain.value = cents;
   lfo.connect(d); for (const t of targets) d.connect(t.detune);
   lfo.start(0); lfo.stop(len);
+}
+
+
+/** Karplus-Strong plucked string, computed sample by sample (allpass-tuned so high notes stay in tune). */
+function pluckedString(ctx: BaseAudioContext, f: number, len: number, decay = 0.996, bright = 0.6): AudioBuffer {
+  const sr = ctx.sampleRate, n = Math.ceil(len * sr);
+  const b = ctx.createBuffer(1, n, sr), y = b.getChannelData(0);
+  const period = sr / f - 0.5; // averaging filter adds half a sample
+  const N = Math.floor(period - 0.1), frac = period - N;
+  const C = (1 - frac) / (1 + frac); // first-order allpass for the fractional delay
+  const line = new Float32Array(N);
+  let lp = 0;
+  for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; lp += bright * (r - lp); line[i] = lp; } // pick: filtered noise burst
+  let idx = 0, prev = 0, apX = 0, apY = 0;
+  for (let i = 0; i < n; i++) {
+    const cur = line[idx];
+    const avg = decay * 0.5 * (cur + prev); prev = cur;
+    const ap = C * avg + apX - C * apY; apX = avg; apY = ap;
+    line[idx] = ap; y[i] = cur;
+    idx = idx + 1 === N ? 0 : idx + 1;
+  }
+  return b;
+}
+
+/** Soft-clip overdrive curve. */
+function driveCurve(k: number) {
+  const c = new Float32Array(1024);
+  for (let i = 0; i < c.length; i++) { const x = (i / (c.length - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); }
+  return c;
 }
 
 const INSTRUMENTS: Record<InstrumentId, InstrumentSpec> = {
@@ -255,6 +285,20 @@ const INSTRUMENTS: Record<InstrumentId, InstrumentSpec> = {
       lp.frequency.setValueAtTime(f * 16, 0); lp.frequency.exponentialRampToValueAtTime(f * 1.5, 0.4);
       osc(ctx, 'square', f, lp, len);
       lp.connect(env(ctx, 1, 0.002, len - 0.1)).connect(out);
+    },
+  },
+  guitar: {
+    name: 'Electric guitar', octave: 2, seconds: 3, level: 0.35, sustain: 'decay', release: 0.12,
+    voice: (ctx, f, out, len) => {
+      // plucked string → overdrive → cab (band-limited, slight mid hump)
+      const src = ctx.createBufferSource(); src.buffer = pluckedString(ctx, f, len, f > 400 ? 0.994 : 0.997);
+      const pre = ctx.createGain(); pre.gain.value = 2.5;
+      const ws = ctx.createWaveShaper(); ws.curve = driveCurve(4); ws.oversample = '4x';
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
+      const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.Q.value = 0.8; mid.gain.value = 4;
+      const cab = lowpass(ctx, 4200, 0.9);
+      src.connect(pre).connect(ws).connect(hp).connect(mid).connect(cab).connect(out);
+      src.start(0);
     },
   },
 };

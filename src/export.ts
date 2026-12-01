@@ -1,7 +1,7 @@
 // Audio export and project bundles (#9).
 import { get, set } from 'idb-keyval';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Graph } from './audio/engine';
+import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { quantizedTime, samples } from './controller';
 import { renderKit } from './kits';
 import { sampleKey, store } from './store';
@@ -45,17 +45,16 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
   const total = scenes.reduce((t, sc) => t + sc.bars * 4 * spb * repeats, 0) + 2.5; // tail
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SR), SR);
   const graph = new Graph(ctx, project.bpm);
-  const tw = { on: store.get().prefs.trainingWheels, vibe: store.get().prefs.vibe };
+  graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
   const bufs = new Map<string, (AudioBuffer | null)[]>();
-  for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples, tw));
+  for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples));
   let t0 = 0;
   for (const sc of scenes) {
     const L = sc.bars * 4;
     const solo = sc.layers.some((l) => l.solo);
     const layers: Layer[] = sc.layers.filter((l) => (onlyLayer ? l.id === onlyLayer : !l.muted && (!solo || l.solo)));
     for (let r = 0; r < repeats; r++) {
-      for (const raw of layers) {
-        const l = tw.on ? { ...raw, quantize: raw.quantize ?? 16 } : raw;
+      for (const l of layers) {
         for (const ev of l.events) {
           const kit = project.kits.find((k) => k.id === ev.kitId);
           if (!kit) continue;
