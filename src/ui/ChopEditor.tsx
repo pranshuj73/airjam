@@ -125,11 +125,15 @@ function kitForSample(sampleId: string): UserKit | undefined {
   return k?.kind === 'user' ? k : undefined;
 }
 
+// Loading a kit is when old chopping history stops mattering: any user kit left on neither grid is
+// dropped, along with every chop no remaining kit uses.
 function loadKit(kitId: string, grid: 0 | 1) {
   updateProject((p) => {
     const gridKits = [...p.gridKits] as [string, string];
     gridKits[grid] = kitId;
-    return { ...p, gridKits };
+    const kits = p.kits.filter((k) => k.kind !== 'user' || gridKits.includes(k.id));
+    const used = new Set(kits.flatMap((k) => (k.kind === 'user' ? k.padChops.filter((c): c is string => !!c) : [])));
+    return { ...p, gridKits, kits, chops: p.chops.filter((c) => used.has(c.id)) };
   });
   toast(`Loaded on the ${grid === 0 ? 'left' : 'right'} grid`);
 }
