@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENT_VEL, DEFAULT_VEL, eventHash, liveGain, velocityGain } from './groove';
+import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, eventHash, liveGain, swung, velocityGain } from './groove';
+
+describe('swing', () => {
+  it('delays only off-beat grid steps', () => {
+    expect(swung(0, 16, 0.5)).toBe(0);
+    expect(swung(0.25, 16, 0.5)).toBeCloseTo(0.375);
+    expect(swung(0.5, 16, 0.5)).toBe(0.5);
+    expect(swung(0.75, 16, 0.5)).toBeCloseTo(0.875);
+  });
+  it('swings 8ths on a 1/8 grid and nothing without a grid', () => {
+    expect(swung(1.5, 8, 1 / 3)).toBeCloseTo(1.5 + 0.5 / 3);
+    expect(swung(1, 8, 1 / 3)).toBe(1);
+    expect(swung(0.25, null, 0.5)).toBe(0.25);
+    expect(swung(0.25, 16, 0)).toBe(0.25);
+  });
+  it('clamps to the max and leaves off-grid times alone', () => {
+    expect(swung(0.25, 16, 2)).toBeCloseTo(0.25 + MAX_SWING * 0.25);
+    expect(swung(0.3, 16, 0.5)).toBe(0.3);
+  });
+});
 
 describe('velocity', () => {
   const ev = { grid: 0 as const, pad: 3, time: 1.5 };

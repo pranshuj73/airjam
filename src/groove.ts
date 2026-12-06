@@ -1,6 +1,28 @@
 // Pure timing and dynamics helpers: velocity, swing, tap tempo, loop inference.
 // No audio or store access here, so everything is unit-testable.
-import type { PadEvent } from './types';
+import type { PadEvent, QuantizeGrid } from './types';
+
+// ---------- swing ----------
+
+export const MAX_SWING = 0.75;
+
+/** The note length swing pushes around: 8ths on a 1/4 or 1/8 grid, 16ths on a 1/16 grid. No grid, no swing. */
+export function swingUnit(q: QuantizeGrid): number | null {
+  if (!q) return null;
+  return q === 16 ? 0.25 : 0.5;
+}
+
+/**
+ * Delay every off-beat grid position (the "and"s) by `swing` of a unit, in beats.
+ * 0 is straight, ~0.33 is a triplet shuffle, 0.75 is very lazy. Times off the grid are left alone.
+ */
+export function swung(t: number, q: QuantizeGrid, swing: number): number {
+  const unit = swingUnit(q);
+  if (!unit || !swing) return t;
+  const k = Math.round(t / unit);
+  if (Math.abs(t - k * unit) > 1e-6 || k % 2 === 0) return t;
+  return t + Math.min(MAX_SWING, Math.max(0, swing)) * unit;
+}
 
 // ---------- velocity ----------
 

@@ -3,7 +3,7 @@
 import { get } from 'idb-keyval';
 import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
-import { ACCENT_VEL, DEFAULT_VEL, liveGain, velocityGain } from './groove';
+import { ACCENT_VEL, DEFAULT_VEL, liveGain, swung, velocityGain } from './groove';
 import { kitSignature, renderKit, uid } from './kits';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
@@ -305,10 +305,12 @@ function audibleLayers(sc: Scene): Layer[] {
   return sc.layers.filter((l) => !l.muted && (!solo || l.solo));
 }
 
-export function quantizedTime(ev: PadEvent, l: Pick<Layer, 'quantize'>, loop: number) {
+/** Where a recorded hit plays in the loop (beats): snapped to the layer's grid, then swung. */
+export function quantizedTime(ev: PadEvent, l: Pick<Layer, 'quantize' | 'swing'>, loop: number) {
   if (!l.quantize) return ev.time;
   const step = 4 / l.quantize;
-  return (Math.round(ev.time / step) * step) % loop;
+  const q = (Math.round(ev.time / step) * step) % loop;
+  return swung(q, l.quantize, l.swing ?? 0) % loop;
 }
 
 function tick() {

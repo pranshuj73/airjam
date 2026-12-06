@@ -4,6 +4,7 @@ import { currentScene, useStore } from '../store';
 import { memo, useEffect, useRef } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
 import { LAYER_SHADES, LIVE_SHADE } from './Grid';
+import { MAX_SWING } from '../groove';
 
 export function Timeline() {
   // narrow selectors: the beat changes every tick and is only read by <Playhead/>
@@ -51,12 +52,19 @@ export function Timeline() {
                 >
                   <option value="">Off</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option>
                 </select>
+                <input
+                  type="range" className="swing" min={0} max={MAX_SWING} step={0.01} value={l.swing ?? 0}
+                  disabled={!l.quantize}
+                  onChange={(e) => patchLayer(l.id, { swing: +e.target.value })}
+                  aria-label="Swing"
+                  title={l.quantize ? `Swing ${Math.round((l.swing ?? 0) * 100)}% (pushes the off-beat ${l.quantize === 16 ? '16ths' : '8ths'} late)` : 'Swing needs quantize on'}
+                />
                 <button onClick={() => setFocus({ kind: 'layer', layerId: l.id })} title="Gesture focus on this layer">◎</button>
                 <button onClick={() => removeLayer(l.id)} title="Clear layer">✕</button>
               </div>
               <div className="tl-lane">
                 {bars.map((left, i) => <span key={i} className="bar" style={{ left }} />)}
-                <LaneHits events={l.events} quantize={l.quantize} loop={L} color={color} />
+                <LaneHits events={l.events} quantize={l.quantize} swing={l.swing ?? 0} loop={L} color={color} />
               </div>
             </div>
           );
@@ -76,7 +84,7 @@ function Playhead({ loop }: { loop: number }) {
 }
 
 /** A lane's hits on one canvas: x = time in the loop, y = which of the 32 pads. Redrawn only when its inputs change. */
-const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { events: PadEvent[]; quantize: QuantizeGrid; loop: number; color: string }) {
+const LaneHits = memo(function LaneHits({ events, quantize, swing, loop, color }: { events: PadEvent[]; quantize: QuantizeGrid; swing: number; loop: number; color: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
@@ -90,7 +98,7 @@ const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { eve
       g.fillStyle = color;
       const rowH = Math.max(2, h / 32);
       for (const ev of events) {
-        const t = quantizedTime(ev, { quantize }, loop);
+        const t = quantizedTime(ev, { quantize, swing }, loop);
         const x = (t / loop) * w;
         const len = Math.max(3, (Math.min(ev.dur, loop - t) / loop) * w);
         g.fillRect(x, ((ev.grid * 16 + ev.pad) / 32) * h, len, rowH);
@@ -100,6 +108,6 @@ const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { eve
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [events, quantize, loop, color]);
+  }, [events, quantize, swing, loop, color]);
   return <canvas ref={ref} className="hits" aria-hidden />;
 });

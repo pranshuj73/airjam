@@ -82,6 +82,8 @@ export interface Layer {
   solo: boolean;
   volume: number;
   quantize: QuantizeGrid;
+  /** delay of off-beat grid steps, 0..0.75 of a step (missing = straight) */
+  swing?: number;
 }
 
 export type Bars = 1 | 2 | 4 | 8;
