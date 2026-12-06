@@ -32,11 +32,13 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 | `T` / `Y` | previous / next live parameter (one-hand mode) |
 | `Shift` + pad | accent: a louder hit, recorded as an accent |
 | hold `H` + pad | note repeat: the pad retriggers on the beat grid at the *Repeat* rate (1/8, 1/8T, 1/16) until released; each repeat is recorded |
+| `B` | tap tempo (tap a few times on the beat; a 2 s pause starts over) |
 | `F1` | keyboard shortcuts |
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords from a key and scale) or *note mode* (single scale notes). Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
 - **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume, quantize and swing controls. Swing pushes the off-beat 16ths (on a 1/16 grid) or 8ths (on a 1/4 or 1/8 grid) late for a shuffle; it needs quantize on.
+- **Free first loop**: tick *Free* in the transport bar and record on an empty scene while stopped. There is no click or count-in: your first hit starts the loop, and pressing `Enter` on the next "one" closes it. airjam picks the bar count (1, 2, 4 or 8) and BPM whose 1/16 grid fits your hits best, leaning toward ~110 BPM, quantizes the layer to 1/16 and keeps looping from the moment you pressed `Enter`.
 
 ## Gestures
 

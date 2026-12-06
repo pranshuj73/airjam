@@ -3,7 +3,7 @@
 import { get } from 'idb-keyval';
 import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
-import { ACCENT_VEL, DEFAULT_VEL, liveGain, swung, velocityGain } from './groove';
+import { ACCENT_VEL, DEFAULT_VEL, inferLoop, liveGain, swung, tapBpm, velocityGain } from './groove';
 import { kitSignature, renderKit, uid } from './kits';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
@@ -73,7 +73,7 @@ store.subscribe(() => {
 
 const kitOnGrid = (p: Project, g: GridIndex): Kit => p.kits.find((k) => k.id === p.gridKits[g]) ?? p.kits[0];
 
-interface Held { voice: ReturnType<Engine['graph']['trigger']>; event?: PadEvent; startBeat: number }
+interface Held { voice: ReturnType<Engine['graph']['trigger']>; event?: PadEvent; startBeat: number; free?: FreeHit }
 const held = new Map<string, Held>();
 
 /** Light (source) or unlight (null) pads, in one store update. */
@@ -135,6 +135,7 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
   const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid, gainMul: liveGain(accent) });
   flash(grid, pad, true);
   updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
+  if (s.ui.recording === 'free') { held.set(key, { voice, startBeat: 0, free: recordFreeHit(grid, kit.id, pad, accent) }); return; }
   let event: PadEvent | undefined;
   const beat = heardBeats();
   const recId = s.ui.recordingLayerId;
@@ -154,6 +155,7 @@ export function padUp(grid: GridIndex, pad: number) {
   held.delete(key);
   flash(grid, pad, false);
   if (!h) return;
+  if (h.free) h.free.end = getEngine().ctx.currentTime;
   const kit = kitOnGrid(store.get().project, grid);
   if (h.voice && kit.pads[pad].mode === 'hold') getEngine().graph.stopVoice(h.voice);
   const recId = store.get().ui.recordingLayerId;
@@ -400,10 +402,12 @@ export const togglePlay = () => (store.get().ui.playing ? stop() : play());
 
 export async function toggleRecord() {
   const s = store.get();
+  if (s.ui.recording === 'free') return finishFreeLoop();
   if (s.ui.recording !== 'off') return stopRecording();
   await startAudio();
   const e = getEngine();
   const sc = currentScene();
+  if (s.prefs.freeLoop && !s.ui.playing && sc.layers.length === 0) return startFreeLoop();
   const layer: Layer = {
     id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
     quantize: 16,
@@ -426,6 +430,69 @@ export async function toggleRecord() {
   } else {
     updateUi({ recording: 'on' });
   }
+}
+
+// ---------- free first loop & tap tempo ----------
+// A scene's first layer can be played with no click and no count-in: the first hit starts the
+// loop, Enter on the next "one" closes it, and the BPM and bar count are worked out from that.
+
+interface FreeHit { grid: GridIndex; kitId: string; pad: number; t: number; end?: number; vel: number }
+let freeHits: FreeHit[] = [];
+
+function startFreeLoop() {
+  freeHits = [];
+  updateUi({ recording: 'free', recordingLayerId: null });
+  toast('Free loop: play your idea, then press Enter on the next “one”');
+}
+
+/** Called from padDown while a free loop is being played. */
+function recordFreeHit(grid: GridIndex, kitId: string, pad: number, accent: boolean): FreeHit {
+  const hit: FreeHit = { grid, kitId, pad, t: getEngine().ctx.currentTime, vel: accent ? ACCENT_VEL : DEFAULT_VEL };
+  freeHits.push(hit);
+  return hit;
+}
+
+function finishFreeLoop() {
+  const e = getEngine();
+  const now = e.ctx.currentTime;
+  const hits = freeHits;
+  freeHits = [];
+  updateUi({ recording: 'off' });
+  if (!hits.length) return;
+  const t0 = hits[0].t;
+  const length = now - t0;
+  if (length < 0.8) { toast('That loop was too short. Press Enter on the “one” after your idea'); return; }
+  const { bars, bpm } = inferLoop(length, hits.map((h) => h.t - t0));
+  const beatsPerSec = (bars * 4) / length;
+  const sc = currentScene();
+  const layer: Layer = {
+    id: uid(), name: 'Layer 1', muted: false, solo: false, volume: 1, quantize: 16,
+    events: hits.map((h) => ({
+      grid: h.grid, kitId: h.kitId, pad: h.pad, vel: h.vel,
+      time: (h.t - t0) * beatsPerSec,
+      dur: h.end !== undefined ? Math.max(0.0625, (h.end - h.t) * beatsPerSec) : 0.25,
+    })),
+  };
+  setBpm(bpm);
+  updateScene(sc.id, (x) => ({ ...x, bars, layers: [layer], redo: [] }));
+  toast(`${bars} bar${bars > 1 ? 's' : ''} at ${Math.round(bpm)} BPM`);
+  // keep going: the Enter press is the downbeat of the next pass
+  startAt = now;
+  scheduledUntil = now;
+  updateUi({ playing: true });
+  clearInterval(timer);
+  timer = setInterval(tick, 25);
+  tick();
+}
+
+let taps: number[] = [];
+/** Tap tempo: BPM follows the median gap of the recent taps; a pause of 2 s starts over. */
+export function tapTempo() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now);
+  const bpm = tapBpm(taps);
+  if (bpm) { setBpm(bpm); toast(`Tap tempo: ${Math.round(bpm)} BPM`); }
 }
 
 /** Metronome clicks for the count-in bar (before startAt). */

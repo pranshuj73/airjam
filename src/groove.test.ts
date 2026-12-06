@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, eventHash, liveGain, swung, velocityGain } from './groove';
+import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, eventHash, inferLoop, liveGain, median, swung, tapBpm, velocityGain } from './groove';
+
+describe('tempo', () => {
+  it('takes the median of tap gaps', () => {
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
+    expect(tapBpm([0])).toBeNull();
+    expect(tapBpm([0, 500, 1000, 1500])).toBeCloseTo(120);
+    // one sloppy tap doesn't move it
+    expect(tapBpm([0, 500, 1000, 1700, 2200, 2700])).toBeCloseTo(120);
+  });
+  it('infers a 2-bar loop at 120 from a 4 s loop of 8th-note hits', () => {
+    const hits = Array.from({ length: 16 }, (_, i) => i * 0.25 + (i % 2 ? 0.01 : -0.01));
+    expect(inferLoop(4, hits)).toMatchObject({ bars: 2, bpm: 120 });
+  });
+  it('prefers the tempo whose grid fits the hits', () => {
+    // 4 s, hits on dotted-8th-ish positions that only fit a 16th grid at 120
+    const hits = [0, 0.375, 0.75, 1.125, 2, 2.375];
+    expect(inferLoop(4, hits).bpm).toBeCloseTo(120);
+  });
+  it('clamps when no bar count fits the tempo range', () => {
+    const r = inferLoop(60, []);
+    expect(r.bars).toBe(8);
+    expect(r.bpm).toBe(50);
+  });
+});
 
 describe('swing', () => {
   it('delays only off-beat grid steps', () => {

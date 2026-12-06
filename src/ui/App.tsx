@@ -1,7 +1,7 @@
 import { DEFAULT_SIDECHAIN } from '../audio/engine';
 import { useEffect, useRef, useState } from 'react';
 import {
-  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setRepeatHeld, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
+  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setRepeatHeld, tapTempo, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
@@ -57,6 +57,7 @@ function useKeyboard() {
       const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
         Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
         Enter: () => void toggleRecord(), Backspace: undoLayer, ArrowUp: () => cycleBank(-1), ArrowDown: () => cycleBank(1), ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1), KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1),
+        KeyB: tapTempo,
       };
       const fn = actions[e.code as keyof typeof CONTROL_KEYS];
       if (fn) { e.preventDefault(); fn(); }
@@ -87,6 +88,7 @@ function Header() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [latency, setLatency] = useState<string>('');
   const repeat = useStore((s) => s.prefs.repeatRate ?? 4);
+  const freeLoop = useStore((s) => !!s.prefs.freeLoop);
 
   useEffect(() => {
     const t = setInterval(() => { const e = engineIfStarted(); if (e) setLatency(`${e.latencyMs().toFixed(0)}ms out`); }, 2000);
@@ -120,10 +122,14 @@ function Header() {
       <div className="transport">
         <button className={ui.playing ? 'on' : ''} onClick={() => void togglePlay()} title="Space">{ui.playing ? '■ Stop' : '▶ Play'}</button>
         <button className={`rec ${ui.recording !== 'off' ? 'on' : ''}`} onClick={() => void toggleRecord()} title="Enter">
-          {ui.recording === 'countin' ? 'Count-in…' : ui.recording === 'on' ? '● Recording' : '● Rec layer'}
+          {ui.recording === 'countin' ? 'Count-in…' : ui.recording === 'on' ? '● Recording' : ui.recording === 'free' ? '● Free loop (Enter on the “one”)' : '● Rec layer'}
         </button>
+        <label title="A scene's first layer records with no click or count-in. Your first hit starts the loop, Enter on the next “one” closes it, and the BPM and bars are worked out from it.">
+          <input type="checkbox" checked={freeLoop} onChange={(e) => updatePrefs({ freeLoop: e.target.checked })} /> Free
+        </label>
         <span className="beats" aria-label="Beat">{[0, 1, 2, 3].map((b) => <i key={b} className={ui.playing && b === beatInBar ? 'on' : ''} />)}</span>
         <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
+        <button onPointerDown={tapTempo} title="Tap tempo (B): tap a few times on the beat">Tap</button>
         <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
         <label title="Note repeat rate: hold H and a pad">Repeat{' '}
           <select value={repeat} onChange={(e) => updatePrefs({ repeatRate: +e.target.value })}>

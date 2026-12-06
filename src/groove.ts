@@ -24,6 +24,52 @@ export function swung(t: number, q: QuantizeGrid, swing: number): number {
   return t + Math.min(MAX_SWING, Math.max(0, swing)) * unit;
 }
 
+// ---------- tempo ----------
+
+export function median(xs: number[]): number {
+  if (!xs.length) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** BPM from tap times in ms (the last 8 taps; median interval, so one sloppy tap doesn't skew it). */
+export function tapBpm(taps: number[]): number | null {
+  const recent = taps.slice(-8);
+  if (recent.length < 2) return null;
+  const gaps = recent.slice(1).map((t, i) => t - recent[i]).filter((g) => g > 0);
+  if (!gaps.length) return null;
+  return 60000 / median(gaps);
+}
+
+export const LOOP_BARS = [1, 2, 4, 8] as const;
+
+/**
+ * Guess bars and BPM for a freely played first loop of `length` seconds whose hits fell at `hits`
+ * (seconds from the loop start). Each bar count implies a tempo. A tempo whose 1/16 grid fits the
+ * hits wins, with a nudge toward ~110 BPM to break ties between doubled and halved tempos.
+ */
+export function inferLoop(length: number, hits: number[], lo = 50, hi = 200): { bars: (typeof LOOP_BARS)[number]; bpm: number } {
+  let best: { bars: (typeof LOOP_BARS)[number]; bpm: number; score: number } | null = null;
+  for (const bars of LOOP_BARS) {
+    const bpm = (bars * 4 * 60) / length;
+    if (bpm < lo || bpm > hi) continue;
+    const sixteenth = 60 / bpm / 4;
+    const err = hits.length
+      ? hits.reduce((sum, h) => { const k = h / sixteenth; return sum + Math.abs(k - Math.round(k)); }, 0) / hits.length
+      : 0;
+    const score = err + 0.35 * Math.abs(Math.log2(bpm / 110));
+    if (!best || score < best.score) best = { bars, bpm, score };
+  }
+  if (best) return { bars: best.bars, bpm: best.bpm };
+  // nothing in range: the bar count whose tempo comes closest, clamped
+  const bars = LOOP_BARS.reduce((a, b) => {
+    const d = (n: number) => { const bpm = (n * 240) / length; return bpm < lo ? lo / bpm : bpm / hi; };
+    return d(b) < d(a) ? b : a;
+  });
+  return { bars, bpm: Math.min(hi, Math.max(lo, (bars * 240) / length)) };
+}
+
 // ---------- velocity ----------
 
 /** Velocity of a normal hit, and of an accented one (Shift + pad). */
