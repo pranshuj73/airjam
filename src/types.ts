@@ -68,6 +68,8 @@ export interface PadEvent {
   pad: number;
   time: number; // beats from loop start
   dur: number; // beats held (for hold-mode pads)
+  /** 0..1, missing = normal (0.8). Accents (Shift + pad) are 1. */
+  vel?: number;
 }
 
 export type QuantizeGrid = null | 4 | 8 | 16; // subdivisions per bar

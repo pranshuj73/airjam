@@ -3,6 +3,7 @@ import { get, set } from 'idb-keyval';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { quantizedTime, samples } from './controller';
+import { velocityGain } from './groove';
 import { renderKit } from './kits';
 import { sampleKey, store } from './store';
 import type { Layer, Project, Scene } from './types';
@@ -62,7 +63,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
           const bus = graph.layerBus(l.id, ev.grid);
           bus.gain.gain.value = l.volume;
           graph.trigger(kit, bufs.get(kit.id)?.[ev.pad] ?? null, pad, {
-            grid: ev.grid, when: t0 + (r * L + quantizedTime(ev, l, L)) * spb, bus,
+            grid: ev.grid, when: t0 + (r * L + quantizedTime(ev, l, L)) * spb, bus, gainMul: velocityGain(ev),
             holdFor: pad.mode === 'hold' ? ev.dur * spb : undefined,
           });
         }

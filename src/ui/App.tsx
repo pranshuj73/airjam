@@ -42,14 +42,16 @@ function useKeyboard() {
         else if (ui.modal === 'help') e.preventDefault();
         return;
       }
+      if (e.code === 'F1') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       if (isTyping(e.target)) {
         // Enter or Escape finishes typing (BPM, names) and gives the keys back to the pads
         if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
         return;
       }
-      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
+      // pads first: Shift + pad is an accent, so Shift + / must hit the pad, not open help
       const pad = padForCode(e.code);
-      if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad); return; }
+      if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad, e.shiftKey); return; }
+      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       if (e.repeat) return;
       const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
         Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
@@ -124,7 +126,7 @@ function Header() {
       </div>
       <span className="latency">{latency}</span>
       <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>
-      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts">?</button>
       <div className="menu">
         <button onClick={() => setMenu(!menu)} aria-expanded={menu}>File ▾</button>
         {menu && (
@@ -167,7 +169,8 @@ function HelpModal() {
           {Object.entries(CONTROL_KEYS).map(([k, v]) => (
             <div key={k}><dt><kbd>{CONTROL_LABELS[k as keyof typeof CONTROL_KEYS]}</kbd></dt><dd>{v}</dd></div>
           ))}
-          <div><dt><kbd>?</kbd></dt><dd>this help</dd></div>
+          <div><dt><kbd>Shift</kbd> + pad</dt><dd>accent (louder hit, recorded as an accent)</dd></div>
+          <div><dt><kbd>F1</kbd></dt><dd>this help</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>close a popup</dd></div>
         </dl>
         <p className="hint">Hold a pad on a {SUSTAINING} sound to sustain it. Gesture moves are never recorded into layers.</p>

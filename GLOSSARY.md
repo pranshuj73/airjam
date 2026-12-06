@@ -17,4 +17,6 @@
 - **Track**: A list of scenes played at one BPM.
 - **Scene**: A stack of loop layers that share one length. You switch between scenes, and a queued scene starts at the end of the current loop.
 - **Layer**: One recorded pass of pad hits inside a scene.
+- **Velocity**: How hard a recorded hit is, 0..1. Normal hits are 0.8 and get a small stable random wobble on playback (humanize).
+- **Accent**: A hit played with Shift held. It is louder (velocity 1) and is never humanized.
 - **Sidechain**: Ducking one grid when a sidechain-trigger pad (kicks by default) is hit on the other grid, so it pumps in time with the beat. Depth is set per project.

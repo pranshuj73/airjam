@@ -3,6 +3,7 @@
 import { get } from 'idb-keyval';
 import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
+import { ACCENT_VEL, DEFAULT_VEL, liveGain, velocityGain } from './groove';
 import { kitSignature, renderKit, uid } from './kits';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
@@ -114,7 +115,8 @@ function flashFrame() {
   flashRaf = flashes.length || playbackLit.size ? requestAnimationFrame(flashFrame) : 0;
 }
 
-export function padDown(grid: GridIndex, pad: number) {
+/** `accent`: Shift was held, so the hit plays and records louder. */
+export function padDown(grid: GridIndex, pad: number, accent = false) {
   const e = getEngine();
   if (e.ctx.state !== 'running') void startAudio();
   const s = store.get();
@@ -122,14 +124,14 @@ export function padDown(grid: GridIndex, pad: number) {
   const key = `${grid}:${pad}`;
   if (held.has(key)) return;
   const settings = kit.pads[pad];
-  const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid });
+  const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid, gainMul: liveGain(accent) });
   flash(grid, pad, true);
   updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
   let event: PadEvent | undefined;
   const beat = heardBeats();
   const recId = s.ui.recordingLayerId;
   if (recId && isRecordingNow()) {
-    event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25 };
+    event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25, vel: accent ? ACCENT_VEL : DEFAULT_VEL };
     const ev = event;
     justPlayed.push({ ev, until: e.ctx.currentTime + loopBeats() * spb() / 2 });
     updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
@@ -277,7 +279,7 @@ function tick() {
           const bus: Bus = e.graph.layerBus(l.id, ev.grid);
           bus.gain.gain.value = l.volume * liveBusValue(l.id, 'volume');
           e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
-            grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
+            grid: ev.grid, when: t, bus, gainMul: velocityGain(ev), holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
           });
           playbackFlash(ev, raw.id === s.ui.recordingLayerId ? 'live' : layerIndex.get(raw.id)!, t, t + (pad.mode === 'hold' ? Math.max(0.09, ev.dur * beatDur) : 0.12));
         }
