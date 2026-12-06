@@ -55,15 +55,20 @@ export function StatusLine() {
   return (
     <footer className="status-line">
       <div className="sl-row"><KeyHints /></div>
-      <div className="sl-row">
+      <div className="sl-row sl-display">
         <span className={`sl-mode mode-${kb.mode}`}>-- {mode} --</span>
-        <span className={playing ? 'sl-on' : ''}>{playing ? '▶' : '■'}</span>
-        {rec && <span className="sl-rec">{rec}</span>}
-        <span>{bpm} bpm</span>
-        <span>{key.tonic} {key.scale}</span>
-        <span className="sl-pos">{playing ? `${bar}.${b}` : '–.–'}</span>
-        <span>{scene.name}{queued && <> → {queued}</>}</span>
-        {song && <span>song {song.index + 1}·{song.pass + 1}</span>}
+        <span className="sl-led" title={playing ? 'Playing' : 'Stopped'}>
+          <i className={`led play ${playing ? 'on' : ''}`} aria-hidden /><span className={playing ? 'sl-on' : ''}>{playing ? 'PLAY' : 'STOP'}</span>
+        </span>
+        <span className="sl-led" title="Recording">
+          <i className={`led rec ${rec ? 'on' : ''} ${recording === 'countin' ? 'blink' : ''}`} aria-hidden />
+          {rec ? <span className="sl-rec">{rec.replace('● ', '')}</span> : <span className="sl-dim">REC</span>}
+        </span>
+        <span className="sl-field"><b>{bpm}</b><small>BPM</small></span>
+        <span className="sl-field"><b>{key.tonic}</b><small>{key.scale}</small></span>
+        <span className="sl-field sl-pos"><b>{playing ? `${bar}.${b}` : '–.–'}</b><small>BAR</small></span>
+        <span className="sl-field sl-scene"><b>{scene.name}</b>{queued && <small>→ {queued}</small>}</span>
+        {song && <span className="sl-field"><b>{song.index + 1}·{song.pass + 1}</b><small>SONG</small></span>}
         <span className="sl-msg" role="status">{toast}</span>
         <button className="sl-lat" onClick={() => updateUi({ modal: 'calibrate' })} title="Calibrate timing (Space r k)">
           ⏱ {calibrated !== undefined ? `${calibrated}ms cal` : latency || 'calibrate'}

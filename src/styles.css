@@ -1,45 +1,52 @@
-/* airjam: OLED true black. Every colour is a token here; components never hard-code colours
+/* airjam: an instrument on an OLED screen. True black (#000 = pixels off) everywhere; surfaces are
+   separated by hairlines, never grey fills, gradients or drop shadows. Light is reserved for meaning:
+   pads that sound, LEDs, focus. Every colour is a token here; components never hard-code colours
    (canvas drawing resolves tokens through src/ui/palette.ts). */
 :root {
-  /* surfaces: black, separated by hairlines rather than grey fills */
+  /* surfaces */
   --bg: #000;
   --panel: #000;
   --panel-2: #000;
-  --raised: #0b0b0d;
-  --line: #24262b;
-  --line-strong: #3a3d45;
-  --fg: #e8eaf0;
-  --mut: #80869a;
+  --raised: #000;           /* controls sit on black too; their hairline is what you see */
+  --line: #1d1f24;          /* hairline between surfaces */
+  --line-strong: #33363e;   /* control edges, hover */
+  --fg: #dfe2e8;            /* body text: soft white, never #fff over large areas */
+  --fg-dim: #b3b8c4;
+  --mut: #8b91a1;           /* labels: 6.4:1 on black (AA) */
+  --off: #2a2c33;           /* an unlit LED */
   --on-acc: #000;
-  --on-rec: #fff;
-  --scrim: rgb(0 0 0 / 0.78);
-  --shadow: rgb(0 0 0 / 0.9);
-  /* accents */
-  --acc: #5cc8ff;
-  --acc-2: #f5b942;
-  --rec: #ff5470;
-  /* kit kinds */
+  --on-rec: #000;
+  --scrim: rgb(0 0 0 / 0.82);
+  --shadow: transparent;    /* no drop shadows on black */
+  /* accents: one cool (focus, play state), one warm (selection, playhead) */
+  --acc: #4fd6ff;
+  --acc-2: #ffb547;
+  --rec: #ff3b55;
+  --play: #3df08f;
+  /* kit kinds: a small LED on each pad */
   --drums: #ff8a5c;
-  --melodic: #8b7bff;
+  --melodic: #9a8cff;
   --user: #3ddc97;
-  /* pad states */
+  /* pads */
   --pad-bg: #000;
-  --pad-line: var(--line);
+  --pad-line: #23252b;
+  --pad-line-hover: #3a3e47;
+  --pad-key: #6f7585;
   --pad-selected: var(--acc-2);
-  --pad-hint: color-mix(in srgb, var(--melodic) 55%, transparent);
-  --pad-hint-bg: color-mix(in srgb, var(--melodic) 10%, var(--pad-bg));
+  --pad-hint: var(--melodic);
+  --pad-release: 140ms;     /* lights decay this fast after a hit; they come on instantly */
   /* highlights: a live press (and the layer being recorded), then one shade per recorded layer */
-  --live: #2f7bff;    --live-fg: #fff;
-  --layer-1: #ff7a45; --layer-1-fg: #2a0d00;
-  --layer-2: #ff3d9a; --layer-2-fg: #fff;
-  --layer-3: #ffb3bb; --layer-3-fg: #3a0710;
-  --layer-4: #c4142f; --layer-4-fg: #fff;
-  --layer-5: #ff9e7a; --layer-5-fg: #2a0d00;
-  --layer-6: #d94dff; --layer-6-fg: #fff;
+  --live: #6ab8ff;    --live-fg: #00101f;
+  --layer-1: #ff7a45; --layer-1-fg: #1f0800;
+  --layer-2: #ff4fa3; --layer-2-fg: #1f0011;
+  --layer-3: #ffb3bb; --layer-3-fg: #2a0710;
+  --layer-4: #e8213f; --layer-4-fg: #fff;
+  --layer-5: #ffc27a; --layer-5-fg: #1f1000;
+  --layer-6: #d94dff; --layer-6-fg: #16001f;
   --accent-mark: #fff;
-  /* keyboard focus */
+  /* keyboard focus: always the cool accent, so it never reads as selection (warm) */
   --focus-panel: var(--acc);
-  --focus-control: var(--acc-2);
+  --focus-control: var(--acc);
   /* status line */
   --sl-bg: #000;
   --sl-fg: var(--fg);
@@ -48,44 +55,92 @@
   --sl-panel: var(--user);
   --sl-palette: var(--melodic);
   /* waveforms, hands */
-  --wave: #5cc8ff;
+  --wave: #4fd6ff;
   --wave-bg: #000;
-  --chop: rgb(61 220 151 / 0.18);
-  --chop-sel: rgb(245 185 66 / 0.35);
-  --hand-left: #f5b942;
-  --hand-right: #5cc8ff;
+  --chop: rgb(61 220 151 / 0.16);
+  --chop-sel: rgb(255 181 71 / 0.3);
+  --hand-left: #ffb547;
+  --hand-right: #4fd6ff;
+  /* type */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   /* sizes */
   --side-w: 360px;
   --tl-row: 40px;
   --tl-ruler: 20px;
   color-scheme: dark;
-  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 14px/1.45 var(--font-ui);
+  font-feature-settings: 'tnum' 1;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
 #root { height: 100%; }
 button, input, select { font: inherit; color: inherit; }
+
+/* controls: black, hairline edge, a press you can feel */
 button {
-  background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, transform 120ms var(--ease-out);
 }
-button:hover:not(:disabled) { border-color: var(--mut); }
-button:disabled { opacity: 0.45; cursor: default; }
-button.on { background: var(--acc); color: var(--on-acc); border-color: var(--acc); }
-button.rec.on { background: var(--rec); border-color: var(--rec); color: var(--on-rec); }
-button.primary { background: var(--acc); color: var(--on-acc); border: 0; padding: 6px 18px; font-weight: 600; }
+button:active:not(:disabled) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { button:hover:not(:disabled) { border-color: var(--mut); } }
+button:disabled { opacity: 0.4; cursor: default; }
+/* "on" is a lit LED edge, not a filled slab of colour */
+button.on { color: var(--acc); border-color: var(--acc); box-shadow: 0 0 10px -4px var(--acc), inset 0 0 0 1px var(--acc); }
+button.rec.on { color: var(--rec); border-color: var(--rec); box-shadow: 0 0 12px -4px var(--rec), inset 0 0 0 1px var(--rec); }
+button.primary { color: var(--acc); border-color: var(--acc); font-weight: 600; padding: 5px 16px; }
 input[type='text'], input:not([type]), input[type='number'], select {
-  background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; min-width: 0;
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 6px; min-width: 0;
 }
-input[type='number'] { width: 64px; }
-kbd { background: var(--raised); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; }
+input[type='number'] { width: 64px; font-family: var(--font-display); font-size: 13px; }
+select { cursor: pointer; }
+option { background: var(--bg); color: var(--fg); }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }
+
+/* sliders are faders: a hairline track and a rectangular cap */
+input[type='range'] { -webkit-appearance: none; appearance: none; background: transparent; height: 18px; cursor: pointer; margin: 0; }
+input[type='range']::-webkit-slider-runnable-track { height: 2px; background: var(--line-strong); border-radius: 1px; }
+input[type='range']::-moz-range-track { height: 2px; background: var(--line-strong); border-radius: 1px; }
+input[type='range']::-moz-range-progress { height: 2px; background: var(--fg-dim); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 16px; margin-top: -7px; border-radius: 2px; background: var(--fg); border: 0; }
+input[type='range']::-moz-range-thumb { width: 8px; height: 16px; border-radius: 2px; background: var(--fg); border: 0; }
+input[type='range']:disabled { opacity: 0.35; cursor: default; }
+input[type='range'][data-kb-focus]::-webkit-slider-thumb { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+input[type='range'][data-kb-focus]::-moz-range-thumb { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+
+/* checkboxes are square LEDs */
+input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin: 0; border: 1px solid var(--line-strong); border-radius: 2px;
+  background: var(--bg); cursor: pointer; flex: none;
+}
+input[type='checkbox']:checked { background: var(--acc); border-color: var(--acc); box-shadow: 0 0 8px -1px var(--acc); }
+
+kbd {
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px;
+  font: 500 11.5px/1.5 var(--font-display); color: var(--fg-dim);
+}
 h1 { font-size: 18px; margin: 0; letter-spacing: 0.5px; }
-h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--mut); margin: 10px 0 6px; display: flex; align-items: center; gap: 8px; }
+/* panel labels read like the silkscreen on a hardware panel */
+h2 {
+  font: 600 11px/1.4 var(--font-display); text-transform: uppercase; letter-spacing: 1.2px; color: var(--mut);
+  margin: 10px 0 6px; display: flex; align-items: center; gap: 8px;
+}
 h2:first-child { margin-top: 0; }
 h3 { font-size: 13px; margin: 10px 0 6px; }
 .hint { color: var(--mut); font-size: 12.5px; margin: 4px 0; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .row.inline { margin: 0; text-transform: none; letter-spacing: 0; }
 label { display: inline-flex; gap: 6px; align-items: center; }
+
+/* LEDs: off = a dim dot, on = lit with a halo */
+.led { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--off); flex: none; }
+.led.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+.led.play.on { background: var(--play); box-shadow: 0 0 6px var(--play); }
+.led.rec.on { background: var(--rec); box-shadow: 0 0 8px var(--rec); }
+.led.rec.blink { animation: led-blink 1s steps(2, jump-none) infinite; }
+@keyframes led-blink { 50% { background: var(--off); box-shadow: none; } }
 
 /* ---------- one screen, nothing scrolls ---------- */
 .app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
@@ -97,44 +152,80 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 
 /* grids: pads fill the space they're given */
 .grids { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
-.grid-panel { display: flex; flex-direction: column; transition: border-color 0.15s; }
-.grid-panel.active { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+.grid-panel { display: flex; flex-direction: column; }
+/* the active grid: its LED is lit and its edge brightens (keyboard focus keeps the cool outline to itself) */
+.grid-panel.active { border-color: var(--line-strong); }
 .grid-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex: none; }
-.grid-panel header select { min-width: 0; max-width: 60%; }
-.grid-name { font-weight: 600; }
-.pads { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.grid-panel header select { min-width: 0; max-width: 60%; font-size: 13px; }
+.grid-name {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 600 11px/1 var(--font-display); text-transform: uppercase; letter-spacing: 1.2px; color: var(--mut);
+}
+.grid-panel.active .grid-name { color: var(--fg); }
+.pads { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 7px; }
+
+/* A pad is a dark rubber pad: unlit it is black with a soft edge; hit, it glows in its light colour.
+   Five highlight kinds, each with its own look so they read at a glance:
+     1. live press      .pad.lit[data-lit=live]   full fill in --live (cool white-blue) + halo
+     2. layer playback  .pad.lit[data-lit=layer]  dimmer fill in that layer's colour (--layer-N), no halo
+     3. selected pad    .pad.selected             warm ring (--acc-2) just outside the pad
+     4. chord hint      .pad.suggested            slow, faint pulse of a violet inner edge (--pad-hint)
+     5. keyboard focus  [data-kb-focus] / [data-kb-active]  cool accent outline (--acc), on panels and controls
+   Lights come on instantly (no transition on .lit) and decay over --pad-release when the hit ends. */
 .pad {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-height: 0; overflow: hidden;
-  padding: 6px 8px; border-radius: 8px; background: var(--pad-bg); border: 1px solid var(--pad-line); touch-action: none; user-select: none;
-  transition: transform 60ms ease-out, background 60ms;
+  padding: 6px 9px; border-radius: 10px; background: var(--pad-bg); border: 1px solid var(--pad-line); touch-action: none; user-select: none;
+  transition: background-color var(--pad-release) ease-out, color var(--pad-release) ease-out, box-shadow var(--pad-release) ease-out,
+    border-color var(--pad-release) ease-out, transform 90ms var(--ease-out);
 }
-.pad .key { position: absolute; top: 4px; left: 8px; font: 600 12px ui-monospace, monospace; color: var(--mut); }
-.pad .label { font-size: 12px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.pad.kind-drums { border-bottom: 3px solid var(--drums); }
-.pad.kind-melodic { border-bottom: 3px solid var(--melodic); }
-.pad.kind-user { border-bottom: 3px solid var(--user); }
-.pad.empty .label { color: var(--mut); }
-.pad.selected { outline: 2px solid var(--pad-selected); outline-offset: 1px; }
-/* --lit / --lit-fg are set inline from the palette tokens (Grid.tsx) */
-.pad.lit { background: var(--lit); color: var(--lit-fg); box-shadow: 0 0 14px var(--lit); }
-.pad.lit .key { color: var(--lit-fg); }
-/* "sounds good next": a soft ring, quieter than the lit state */
-.pad.hint:not(.lit) { box-shadow: inset 0 0 0 2px var(--pad-hint); background: var(--pad-hint-bg); }
+@media (hover: hover) and (pointer: fine) { .pad:hover:not(.lit) { border-color: var(--pad-line-hover); } }
+.pad:active { transform: scale(0.97); }
+.pad .key { position: absolute; top: 6px; left: 9px; font: 600 11px/1 var(--font-display); color: var(--pad-key); }
+.pad .label { font-size: 12.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; color: var(--fg-dim); }
+.pad.empty .label { color: var(--pad-key); }
+/* kit-kind LED in the top-right corner */
+.pad::before { content: ''; position: absolute; top: 8px; right: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--kind, var(--off)); opacity: 0.75; }
+.pad.kind-drums { --kind: var(--drums); }
+.pad.kind-melodic { --kind: var(--melodic); }
+.pad.kind-user { --kind: var(--user); }
+.pad.empty::before { opacity: 0.2; }
+
+/* 1 + 2: lit (--lit / --lit-fg come inline from the palette tokens, Grid.tsx) */
+.pad.lit { transition: none; }
+.pad.lit::before { background: currentColor; opacity: 0.5; }
+.pad.lit[data-lit='live'] { background: var(--lit); border-color: var(--lit); color: var(--lit-fg); box-shadow: 0 0 22px -2px var(--lit); }
+.pad.lit[data-lit='live'] .key, .pad.lit[data-lit='live'] .label { color: var(--lit-fg); }
+.pad.lit[data-lit='layer'] { background: color-mix(in srgb, var(--lit) 55%, #000); border-color: var(--lit); color: var(--fg); }
+.pad.lit[data-lit='layer'] .key, .pad.lit[data-lit='layer'] .label { color: var(--fg); }
+
+/* 3: selected */
+.pad.selected { outline: 2px solid var(--pad-selected); outline-offset: 2px; }
+
+/* 4: chord hint, a pulse on an overlay so only opacity animates */
+.pad.suggested::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px var(--pad-hint), inset 0 0 18px -6px var(--pad-hint);
+  animation: hint-pulse 1.8s ease-in-out infinite;
+}
+.pad.suggested.lit::after { display: none; }
+@keyframes hint-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
 /* side column: tabs + one panel */
 .side { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: none; }
-.tabs button { padding: 2px 8px; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
-.tabs button kbd { font-size: 11px; padding: 0 4px; }
-.tabs button.on kbd { background: transparent; border-color: currentColor; color: inherit; }
+.tabs button { padding: 2px 8px; font: 600 11px/1.6 var(--font-display); text-transform: uppercase; letter-spacing: 0.8px; color: var(--mut); display: inline-flex; gap: 6px; align-items: center; }
+.tabs button.on { color: var(--acc); box-shadow: none; }
+.tabs button kbd { font-size: 10.5px; padding: 0 4px; text-transform: none; }
+.tabs button.on kbd { border-color: currentColor; color: inherit; }
 .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .side-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .side-slot[hidden] { display: none; }
 .side-slot > .panel { flex: 1; }
 
 /* keyboard focus: the panel that owns the keys, and its current control */
-[data-panel][data-kb-active] { border-color: var(--focus-panel); box-shadow: 0 0 0 1px var(--focus-panel) inset; }
-[data-kb-focus] { outline: 2px solid var(--focus-control); outline-offset: 2px; }
+/* 5: the panel that owns the keys gets a cool edge; its current control a cool LED outline */
+[data-panel][data-kb-active] { border-color: var(--focus-panel); box-shadow: 0 0 14px -8px var(--focus-panel); }
+[data-kb-focus] { outline: 1.5px solid var(--focus-control); outline-offset: 2px; box-shadow: 0 0 10px -3px var(--focus-control); border-radius: 4px; }
 
 /* forms inside panels */
 .form { display: grid; gap: 6px; }
@@ -150,7 +241,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .scene-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .scene { display: flex; flex-direction: column; align-items: flex-start; min-width: 92px; }
 .scene small { color: var(--mut); font-size: 11px; }
-.scene.current { border-color: var(--acc); }
+.scene.current { border-color: var(--acc); color: var(--acc); }
 .scene.queued { border-color: var(--acc-2); animation: blink 0.6s steps(2) infinite; }
 .scene.add { justify-content: center; align-items: center; color: var(--mut); }
 @keyframes blink { 50% { border-color: var(--line); } }
@@ -182,16 +273,16 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .tl-lane { position: relative; background: var(--wave-bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .tl-row:not(.tl-ruler):not(.tl-play) > .tl-ctrl { border-left: 2px solid transparent; padding-left: 4px; }
 .tl-row.focused > .tl-ctrl { border-left-color: var(--acc-2) !important; }
-.tl-row.selected .tl-lane { border-color: var(--acc); }
+.tl-row.selected .tl-lane { border-color: var(--acc); box-shadow: 0 0 12px -8px var(--acc); }
 .tl-row.muted .tl-lane { opacity: 0.35; }
 .tl-ruler .tl-lane { background: none; border: 0; }
-.tl-ruler .bar { font-size: 10px; color: var(--mut); padding-left: 3px; }
+.tl-ruler .bar { font: 10px var(--font-display); color: var(--mut); padding-left: 3px; }
 .tl-lane .bar { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .tl-lane .hits { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tl-lane .hits.editable { cursor: crosshair; touch-action: none; }
 .tl-play { position: absolute; inset: 0; pointer-events: none; padding: 0 4px; height: auto; }
 .tl-play .tl-lane { background: none; border: 0; overflow: visible; }
-.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--acc-2); }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--acc-2); box-shadow: 0 0 8px var(--acc-2); }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 
 /* live */
@@ -200,44 +291,61 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .live video.hidden { display: none; }
 .live .overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); padding: 12px; text-align: center; }
-.fps { position: absolute; top: 6px; right: 8px; font-size: 11px; background: var(--scrim); padding: 1px 6px; border-radius: 4px; }
+.fps { position: absolute; top: 6px; right: 8px; font: 11px var(--font-display); background: var(--scrim); padding: 1px 6px; border-radius: 4px; }
 .meters { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
 .meters li { display: grid; grid-template-columns: 18px minmax(0, 104px) minmax(0, 1fr) 52px; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 6px; border: 1px solid transparent; }
 .meters li.selected { border-color: var(--acc-2); }
 .meters .pname { cursor: pointer; }
 .meters input[type='range'] { width: 100%; min-width: 0; }
 .fingers { font: 600 12px ui-monospace, monospace; color: var(--acc-2); text-align: center; }
-.pval { font-size: 12px; text-align: right; color: var(--mut); }
+.pval { font: 12px var(--font-display); text-align: right; color: var(--fg-dim); }
 
-/* status line (vim-like) */
-.status-line { flex: none; background: var(--sl-bg); color: var(--sl-fg); border-top: 1px solid var(--line); font: 12px/1.6 ui-monospace, monospace; padding: 2px 10px 4px; }
-.sl-row { display: flex; align-items: center; gap: 14px; min-width: 0; white-space: nowrap; overflow: hidden; height: 22px; }
-.sl-keys { display: flex; gap: 14px; color: var(--mut); min-width: 0; overflow: hidden; }
-.sl-keys kbd { font-size: 11px; color: var(--fg); }
-.sl-mode { font-weight: 700; color: var(--sl-play); }
+/* status line: the instrument's display. Mode, LEDs and readouts in the display face. */
+.status-line {
+  flex: none; background: var(--sl-bg); color: var(--sl-fg); border-top: 1px solid var(--line);
+  font: 12px/1.6 var(--font-display); padding: 3px 12px 5px;
+}
+.sl-row { display: flex; align-items: center; gap: 16px; min-width: 0; white-space: nowrap; overflow: hidden; height: 22px; }
+.sl-keys { display: flex; gap: 16px; color: var(--mut); min-width: 0; overflow: hidden; }
+.sl-keys kbd { font-size: 10.5px; color: var(--fg-dim); margin-right: 2px; }
+.sl-keys .hint { font-size: 12px; margin: 0; }
+.sl-display { height: 24px; }
+.sl-mode { font-weight: 700; color: var(--sl-play); letter-spacing: 0.5px; }
 .sl-mode.mode-leader { color: var(--sl-leader); }
 .sl-mode.mode-panel { color: var(--sl-panel); }
 .sl-mode.mode-palette { color: var(--sl-palette); }
-.sl-on { color: var(--acc); }
-.sl-rec { color: var(--rec); font-weight: 700; }
-.sl-pos { min-width: 3.5em; }
+.sl-led { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; letter-spacing: 0.8px; font-size: 11px; color: var(--mut); }
+.sl-on { color: var(--play); }
+.sl-rec { color: var(--rec); }
+.sl-dim { color: var(--off); }
+/* a readout: big value, small silkscreen unit */
+.sl-field { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+.sl-field b { font-weight: 600; font-size: 13px; color: var(--fg); }
+.sl-field small { font-size: 10px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--mut); }
+.sl-pos b { display: inline-block; min-width: 3ch; }
+.sl-scene { overflow: hidden; }
+.sl-scene b { overflow: hidden; text-overflow: ellipsis; }
 .sl-msg { margin-left: auto; color: var(--acc-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sl-lat { background: none; border: 0; color: var(--mut); padding: 0 4px; font: inherit; }
+.sl-lat { background: none; border: 0; color: var(--mut); padding: 0 4px; font: inherit; font-size: 11px; }
 .sl-lat:hover { color: var(--fg); }
 
-/* which-key: the leader's next keys */
+/* which-key: the leader's next keys. Opens with no animation: it is summoned by a key, often. */
 .which-key {
-  position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 25; width: min(760px, calc(100vw - 32px));
-  background: var(--bg); border: 1px solid var(--acc-2); border-radius: 10px; padding: 10px 14px; box-shadow: 0 10px 40px var(--shadow);
+  position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 25; width: min(760px, calc(100vw - 32px));
+  background: var(--bg); border: 1px solid var(--acc-2); border-radius: 10px; padding: 10px 14px;
+  box-shadow: 0 0 24px -12px var(--acc-2);
 }
-.which-key header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.which-key header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .which-key .wk-seq { display: inline-flex; gap: 4px; }
-.which-key .wk-esc { margin-left: auto; }
+.which-key .wk-seq kbd { color: var(--acc-2); border-color: var(--acc-2); }
+.which-key header .hint { margin: 0; font: 600 11px/1 var(--font-display); text-transform: uppercase; letter-spacing: 1px; }
+.which-key .wk-esc { margin-left: auto; text-transform: none !important; letter-spacing: 0 !important; font-weight: 400 !important; }
 .which-key ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 16px; }
-.which-key li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; min-width: 0; }
+.which-key li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; min-width: 0; color: var(--fg-dim); }
 .which-key li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.which-key li kbd { min-width: 22px; text-align: center; }
+.which-key li kbd { min-width: 22px; text-align: center; color: var(--fg); }
 .which-key li.group span { color: var(--acc); }
+.which-key li.group span::after { content: ' …'; color: var(--mut); }
 
 /* popups: fit the screen, never scroll */
 .modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 20; padding: 16px; }
@@ -255,9 +363,9 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .cal-pad { display: block; width: 100%; padding: 24px; font-size: 20px; margin: 10px 0; }
 .chop-editor .wave { width: 100%; height: clamp(90px, 22vh, 180px); flex: none; border: 1px solid var(--line); border-radius: 8px; display: block; cursor: crosshair; touch-action: none; margin-top: 6px; }
 .chop-editor .chip-list { max-height: 15vh; overflow: hidden; }
-.file-btn { background: var(--user); color: var(--on-acc); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 600; }
+.file-btn { border: 1px solid var(--user); color: var(--user); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 600; }
 .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; cursor: grab; font-size: 12px; }
+.chip { background: var(--raised); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 10px; cursor: grab; font-size: 12px; }
 .chip.sel { border-color: var(--acc-2); }
 .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .modal-actions .hint { margin-right: auto; }
@@ -265,14 +373,14 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 
 /* command palette */
 .palette-backdrop { place-items: start center; padding-top: 12vh; }
-.palette { width: min(640px, 100%); background: var(--bg); border: 1px solid var(--sl-palette); border-radius: 10px; padding: 10px; box-shadow: 0 10px 40px var(--shadow); }
+.palette { width: min(640px, 100%); background: var(--bg); border: 1px solid var(--sl-palette); border-radius: 10px; padding: 10px; box-shadow: 0 0 24px -12px var(--sl-palette); }
 .palette input { width: 100%; font-size: 15px; padding: 6px 10px; }
 .palette ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .palette li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
-.palette li.sel { background: var(--raised); outline: 1px solid var(--line-strong); }
+.palette li.sel { outline: 1px solid var(--sl-palette); color: var(--fg); }
 .palette li.off { opacity: 0.45; }
 .palette .p-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette .p-group { color: var(--mut); font-size: 12px; }
+.palette .p-group { color: var(--mut); font: 600 10.5px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.8px; }
 .palette .p-keys { display: inline-flex; gap: 8px; }
 .palette .p-keys span, .seq { display: inline-flex; gap: 2px; }
 
@@ -285,3 +393,11 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .help-cols .keys dt { display: inline-flex; gap: 2px; }
 .help-cols .keys dd { font-size: 12px; }
 .help-cols kbd { font-size: 11px; }
+
+/* reduced motion: no pulses or blinks; states stay readable as static light */
+@media (prefers-reduced-motion: reduce) {
+  .pad.suggested::after { animation: none; opacity: 0.8; }
+  .led.rec.blink, .scene.queued { animation: none; }
+  .pad, button { transition-property: background-color, color, border-color, box-shadow; }
+  .pad:active, button:active:not(:disabled) { transform: none; }
+}
