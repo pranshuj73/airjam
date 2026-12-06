@@ -1,7 +1,7 @@
 // Arpeggiator playback: single-note buffers, the live runner for a held pad, and
 // scheduling a recorded hold as arp notes. Layers still store plain pad events (ADR 0002).
 import { activeArp, ARP_GATE, arpNote, arpSteps, stepsPerBeat } from './arp';
-import type { Bus, Graph } from './audio/engine';
+import type { Bus, Graph, Voice } from './audio/engine';
 import { renderInstrumentPads } from './audio/synth';
 import { melodicContent } from './kits';
 import type { GridIndex, InstrumentId, MelodicKit, PadSettings, ProjectKey } from './types';
@@ -33,13 +33,18 @@ export function prepareArpNotes(kit: MelodicKit, key: ProjectKey): Promise<void>
   return job;
 }
 
+/** True when every note this pad arpeggiates has its buffer. */
+const notesReady = (kit: MelodicKit, key: ProjectKey, pad: number) =>
+  padNotes(kit, key, pad).every((m) => noteBufs.has(noteKey(kit.instrument, m)));
+
 /** Play one arp note, gated to `gate` seconds. Missing buffers are rendered for next time. */
-function playNote(graph: Graph, kit: MelodicKit, pad: PadSettings, midi: number, when: number, gate: number, grid: GridIndex, bus?: Bus) {
+export function playArpNote(graph: Graph, kit: MelodicKit, pad: PadSettings, midi: number, when: number, gate: number, grid: GridIndex, bus?: Bus, gainMul?: number): Voice | null {
   const buf = noteBufs.get(noteKey(kit.instrument, midi));
-  if (!buf) return;
+  if (!buf) return null;
   // each note is gated like a held pad; it never chokes or pumps
-  graph.trigger(kit, buf, { ...pad, mode: 'hold', choke: null, sidechain: false }, { grid, when, bus, holdFor: gate });
+  return graph.trigger(kit, buf, { ...pad, mode: 'hold', choke: null, sidechain: false }, { grid, when, bus, gainMul, holdFor: gate });
 }
+const playNote = playArpNote;
 
 // ---------- recorded holds ----------
 
@@ -61,7 +66,7 @@ const LOOKAHEAD = 0.12;
 /** A press this late still plays the step it meant. */
 const LATE_PRESS = 0.03;
 
-interface Runner { timer: ReturnType<typeof setInterval>; scheduledUntil: number; step: number }
+interface Runner { timer?: ReturnType<typeof setInterval>; scheduledUntil: number; step: number; voices: Voice[]; graph: Graph }
 const runners = new Map<string, Runner>();
 
 /**
@@ -75,10 +80,10 @@ export function startLiveArp(id: string, o: {
   stopLiveArp(id);
   const arp = activeArp(o.kit);
   if (!arp) return;
-  void prepareArpNotes(o.kit, o.key);
   const notes = padNotes(o.kit, o.key, o.pad);
   const ctx = o.graph.ctx;
-  const r: Runner = { timer: 0 as unknown as ReturnType<typeof setInterval>, scheduledUntil: ctx.currentTime, step: 0 };
+  const r: Runner = { scheduledUntil: ctx.currentTime, step: 0, voices: [], graph: o.graph };
+  runners.set(id, r);
   let first = true;
   const tick = () => {
     const { origin, spb } = o.clock();
@@ -89,14 +94,22 @@ export function startLiveArp(id: string, o: {
     const gate = (spb / stepsPerBeat(arp.rate)) * ARP_GATE;
     for (const s of steps) {
       // the pattern counts from the press, not from the step grid
-      playNote(o.graph, o.kit, o.kit.pads[o.pad], arpNote(notes, arp.pattern, r.step++), s.time, gate, o.grid);
+      const v = playNote(o.graph, o.kit, o.kit.pads[o.pad], arpNote(notes, arp.pattern, r.step++), s.time, gate, o.grid);
+      if (v) r.voices.push(v);
       r.scheduledUntil = s.time + 1e-4; // the next step starts strictly after this one
     }
     first = false;
+    r.voices = r.voices.filter((v) => v.start > now);
   };
-  tick();
-  r.timer = setInterval(tick, 25);
-  runners.set(id, r);
+  const begin = () => {
+    if (runners.get(id) !== r) return; // released while the notes were rendering
+    tick();
+    r.timer = setInterval(tick, 25);
+  };
+  // Right after the arp is switched on its note sounds may still be rendering: start on the
+  // first step after they're ready instead of playing silent steps.
+  if (notesReady(o.kit, o.key, o.pad)) begin();
+  else void prepareArpNotes(o.kit, o.key).then(() => { r.scheduledUntil = ctx.currentTime; begin(); });
 }
 
 export function stopLiveArp(id: string) {
@@ -104,6 +117,8 @@ export function stopLiveArp(id: string) {
   if (!r) return;
   clearInterval(r.timer);
   runners.delete(id);
+  // notes already queued in the look-ahead window would sound after release
+  for (const v of r.voices) r.graph.cancelPending(v);
 }
 
 export function stopAllLiveArps() { for (const id of [...runners.keys()]) stopLiveArp(id); }

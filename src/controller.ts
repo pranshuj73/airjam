@@ -1,7 +1,7 @@
 // The app controller: pads, transport/looper, scenes and live parameters.
 // UI components call these functions; state lives in store.ts.
 import { get } from 'idb-keyval';
-import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
+import { DEFAULT_SIDECHAIN, Engine, type Bus, type Voice } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { ACCENT_VEL, DEFAULT_VEL, inferLoop, liveGain, swung, tapBpm, velocityGain } from './groove';
 import { kitSignature, renderKit, uid } from './kits';
@@ -128,7 +128,8 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
   const kit = kitOnGrid(s.project, grid);
   const key = `${grid}:${pad}`;
   if (held.has(key)) return;
-  if (repeatHeld) {
+  // an arp kit already repeats on the grid: note repeat leaves it to the arpeggiator
+  if (repeatHeld && !isArpKit(kit)) {
     // note repeat: the repeat scheduler plays (and records) this pad until it is released
     held.set(key, { voice: null, startBeat: 0 });
     flash(grid, pad, true);
@@ -164,7 +165,7 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
 
 export function padUp(grid: GridIndex, pad: number) {
   const key = `${grid}:${pad}`;
-  repeaters.delete(key);
+  endRepeat(key);
   const h = held.get(key);
   held.delete(key);
   stopLiveArp(key);
@@ -189,7 +190,11 @@ export function padUp(grid: GridIndex, pad: number) {
 // Hold H and a pad: the pad retriggers at the repeat rate, on the transport's grid.
 
 let repeatHeld = false;
-interface Repeater { grid: GridIndex; pad: number; accent: boolean; next: number }
+interface Repeater {
+  grid: GridIndex; pad: number; accent: boolean; next: number;
+  /** repeats queued in the look-ahead window: cancelled (and un-recorded) on release */
+  queued: { t: number; voice: Voice | null; ev?: PadEvent; layerId?: string }[];
+}
 const repeaters = new Map<string, Repeater>();
 let repeatTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -199,14 +204,30 @@ const repeatStep = () => spb() / repeatRate();
 
 export function setRepeatHeld(on: boolean) {
   repeatHeld = on;
-  if (!on) repeaters.clear();
+  if (!on) for (const k of [...repeaters.keys()]) endRepeat(k);
+}
+
+/** Stop a pad's repeats, dropping any queued past the moment of release. */
+function endRepeat(key: string) {
+  const r = repeaters.get(key);
+  if (!r) return;
+  repeaters.delete(key);
+  const e = getEngine();
+  const now = e.ctx.currentTime;
+  const late = r.queued.filter((q) => q.t > now);
+  for (const q of late) e.graph.cancelPending(q.voice);
+  const drop = new Set(late.map((q) => q.ev).filter(Boolean));
+  if (!drop.size) return;
+  updateScene(store.get().ui.sceneId, (sc) => ({
+    ...sc, layers: sc.layers.map((l) => (late.some((q) => q.layerId === l.id) ? { ...l, events: l.events.filter((x) => !drop.has(x)) } : l)),
+  }));
 }
 
 function startRepeat(grid: GridIndex, pad: number, accent: boolean) {
   const e = getEngine();
   const now = e.ctx.currentTime;
   const step = repeatStep();
-  const r: Repeater = { grid, pad, accent, next: now };
+  const r: Repeater = { grid, pad, accent, next: now, queued: [] };
   if (store.get().ui.playing) {
     // Steps sit on the click grid (startAt + n * step). Pressed just after a step, as heard?
     // Play it now and count it as that step; otherwise start on the next step.
@@ -223,6 +244,7 @@ function repeatTick() {
   if (!repeaters.size) { clearInterval(repeatTimer); repeatTimer = undefined; return; }
   const horizon = getEngine().ctx.currentTime + LOOKAHEAD;
   for (const r of repeaters.values()) {
+    r.queued = r.queued.filter((q) => q.t > horizon - LOOKAHEAD);
     while (r.next < horizon) { fireRepeat(r, r.next); r.next += repeatStep(); }
   }
 }
@@ -234,9 +256,11 @@ function fireRepeat(r: Repeater, t: number, beat?: number) {
   const kit = kitOnGrid(s.project, r.grid);
   const settings = kit.pads[r.pad];
   const step = repeatStep();
-  e.graph.trigger(kit, e.buffers.get(kit.id)?.[r.pad] ?? null, settings, {
+  const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[r.pad] ?? null, settings, {
     grid: r.grid, when: t, gainMul: liveGain(r.accent), holdFor: settings.mode === 'hold' ? step * 0.5 : undefined,
   });
+  const queued: Repeater['queued'][number] = { t, voice };
+  r.queued.push(queued);
   const recId = s.ui.recordingLayerId;
   if (!recId || !s.ui.playing || s.ui.recording === 'off' || (s.ui.recording === 'countin' && t < startAt - 0.01)) return;
   const ev: PadEvent = {
@@ -244,6 +268,7 @@ function fireRepeat(r: Repeater, t: number, beat?: number) {
     vel: r.accent ? ACCENT_VEL : DEFAULT_VEL,
   };
   justPlayed.push({ ev, until: t + loopBeats() * spb() / 2 });
+  queued.ev = ev; queued.layerId = recId;
   updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
 }
 
@@ -314,6 +339,20 @@ function inputLatency(): number {
   return engine ? engine.latencyMs() / 1000 : 0;
 }
 
+const pendingClicks = new Set<{ src: AudioBufferSourceNode; at: number }>();
+
+/** Schedule one metronome click; stop() cancels clicks that haven't sounded yet. */
+function scheduleClick(buf: AudioBuffer, at: number) {
+  const e = getEngine();
+  const src = e.ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(e.graph.out);
+  src.start(at);
+  const c = { src, at };
+  pendingClicks.add(c);
+  src.onended = () => pendingClicks.delete(c);
+}
+
 /** Calibration: play `n` clicks `gap` seconds apart (stopping the transport) and return their ctx times. */
 export async function playCalibrationClicks(n: number, gap: number): Promise<number[]> {
   if (store.get().ui.playing) stop();
@@ -322,10 +361,7 @@ export async function playCalibrationClicks(n: number, gap: number): Promise<num
   const t0 = e.ctx.currentTime + 0.4;
   const times = Array.from({ length: n }, (_, i) => t0 + i * gap);
   times.forEach((t, i) => {
-    const src = e.ctx.createBufferSource();
-    src.buffer = clicks[i % 4 === 0 ? 0 : 1];
-    src.connect(e.graph.out);
-    src.start(t);
+    scheduleClick(clicks[i % 4 === 0 ? 0 : 1], t);
   });
   return times;
 }
@@ -387,10 +423,7 @@ function tick() {
       const first = Math.ceil((from - startAt) / beatDur - 1e-9);
       for (let b = first; startAt + b * beatDur < to; b++) {
         const t = startAt + b * beatDur;
-        const src = e.ctx.createBufferSource();
-        src.buffer = clicks[((b % 4) + 4) % 4 === 0 ? 0 : 1];
-        src.connect(e.graph.out);
-        src.start(t);
+        scheduleClick(clicks[((b % 4) + 4) % 4 === 0 ? 0 : 1], t);
       }
     }
 
@@ -451,6 +484,9 @@ export function stop() {
   if (store.get().ui.recordingLayerId) stopRecording();
   updateUi({ playing: false, recording: 'off', beat: 0, queuedSceneId: null });
   engine?.graph.stopAll();
+  // clicks already queued in the look-ahead window would tick after the stop
+  for (const c of pendingClicks) if (c.at > (engine?.ctx.currentTime ?? 0)) { try { c.src.stop(); } catch { /* not started */ } }
+  pendingClicks.clear();
 }
 
 export const togglePlay = () => (store.get().ui.playing ? stop() : play());
@@ -552,13 +588,7 @@ export function tapTempo() {
 
 /** Metronome clicks for the count-in bar (before startAt). */
 function preRoll() {
-  const e = getEngine();
-  for (let b = 0; b < 4; b++) {
-    const src = e.ctx.createBufferSource();
-    src.buffer = clicks[b === 0 ? 0 : 1];
-    src.connect(e.graph.out);
-    src.start(startAt - (4 - b) * spb());
-  }
+  for (let b = 0; b < 4; b++) scheduleClick(clicks[b === 0 ? 0 : 1], startAt - (4 - b) * spb());
   scheduledUntil = startAt;
 }
 

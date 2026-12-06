@@ -39,8 +39,10 @@ export class Bus {
 /** 0..1 → 80Hz..20kHz, exponential. */
 export const filterHz = (v: number) => 80 * Math.pow(250, Math.min(1, Math.max(0, v)));
 
-interface Voice {
+export interface Voice {
   src: AudioBufferSourceNode;
+  /** ctx time the voice starts */
+  start: number;
   env: GainNode;
   melodic: boolean;
   basePitch: number;
@@ -114,7 +116,7 @@ export class Graph {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const melodic = kit.kind === 'melodic';
-    const voice: Voice = { src, env: ctx.createGain(), melodic, basePitch: pad.pitch, grid: o.grid, choke: pad.choke };
+    const voice: Voice = { src, start: when, env: ctx.createGain(), melodic, basePitch: pad.pitch, grid: o.grid, choke: pad.choke };
     src.playbackRate.value = this.rate(voice);
     voice.env.gain.value = pad.gain * (o.gainMul ?? 1);
     const pan = ctx.createStereoPanner();
@@ -160,12 +162,23 @@ export class Graph {
     try { v.src.stop(when + fade + 0.01); } catch { /* already stopped */ }
   }
 
+  /** Drop a voice scheduled for the future before it sounds (no-op once it has started). */
+  cancelPending(v: Voice | null) {
+    if (!v || v.start <= this.ctx.currentTime) return;
+    try { v.src.stop(); } catch { /* already stopped */ }
+    this.voices.delete(v);
+  }
+
   /** Re-pitch voices that are already sounding. */
   retune(when = this.ctx.currentTime) {
     for (const v of this.voices) v.src.playbackRate.setValueAtTime(this.rate(v), when);
   }
 
-  stopAll() { for (const v of this.voices) this.stopVoice(v); }
+  stopAll() {
+    const now = this.ctx.currentTime;
+    // queued voices are dropped outright; sounding ones fade out
+    for (const v of [...this.voices]) (v.start > now ? this.cancelPending(v) : this.stopVoice(v));
+  }
 }
 
 export type LiveValues = Record<LiveParam, number>;
