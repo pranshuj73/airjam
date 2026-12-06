@@ -5,6 +5,8 @@ import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { quantizedTime, samples } from './controller';
 import { renderKit } from './kits';
 import { migrateProject, projectKey } from './harmony';
+import { isArpKit } from './arp';
+import { prepareArpNotes, scheduleArpHold } from './arpPlayer';
 import { sampleKey, store } from './store';
 import type { Layer, Project, Scene } from './types';
 
@@ -48,7 +50,11 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
   const bufs = new Map<string, (AudioBuffer | null)[]>();
-  for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples, projectKey(project)));
+  const key = projectKey(project);
+  for (const kit of project.kits) {
+    bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples, key));
+    if (isArpKit(kit)) await prepareArpNotes(kit, key);
+  }
   let t0 = 0;
   for (const sc of scenes) {
     const L = sc.bars * 4;
@@ -62,8 +68,13 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
           const pad = kit.pads[ev.pad];
           const bus = graph.layerBus(l.id, ev.grid);
           bus.gain.gain.value = l.volume;
+          const when = t0 + (r * L + quantizedTime(ev, l, L)) * spb;
+          if (isArpKit(kit)) {
+            scheduleArpHold({ graph, kit, key, pad: ev.pad, grid: ev.grid, bus, start: when, dur: ev.dur * spb, origin: t0 + r * L * spb, spb });
+            continue;
+          }
           graph.trigger(kit, bufs.get(kit.id)?.[ev.pad] ?? null, pad, {
-            grid: ev.grid, when: t0 + (r * L + quantizedTime(ev, l, L)) * spb, bus,
+            grid: ev.grid, when, bus,
             holdFor: pad.mode === 'hold' ? ev.dur * spb : undefined,
           });
         }

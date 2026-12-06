@@ -5,6 +5,8 @@ import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
 import { hintPads, projectKey } from './harmony';
+import { DEFAULT_ARP, isArpKit } from './arp';
+import { prepareArpNotes, scheduleArpHold, startLiveArp, stopLiveArp } from './arpPlayer';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
@@ -52,6 +54,7 @@ export function ensureBuffers(): Promise<void> {
     const { project } = store.get();
     const key = projectKey(project);
     await Promise.all(project.kits.map(async (kit) => {
+      if (isArpKit(kit)) await prepareArpNotes(kit, key);
       const sig = kitSignature(kit, project.chops, key) + ':' + project.samples.length;
       if (signatures.get(kit.id) === sig && e.buffers.has(kit.id)) return;
       signatures.set(kit.id, sig);
@@ -124,7 +127,15 @@ export function padDown(grid: GridIndex, pad: number) {
   const key = `${grid}:${pad}`;
   if (held.has(key)) return;
   const settings = kit.pads[pad];
-  const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid });
+  // an arp kit's chord pad arpeggiates while held instead of striking the chord
+  const voice = isArpKit(kit) ? null : e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid });
+  if (isArpKit(kit)) {
+    const pressedAt = e.ctx.currentTime;
+    startLiveArp(key, {
+      graph: e.graph, kit, key: projectKey(s.project), pad, grid,
+      clock: () => ({ origin: store.get().ui.playing ? startAt : pressedAt, spb: spb() }),
+    });
+  }
   flash(grid, pad, true);
   const hints = kit.kind === 'melodic' && kit.mode === 'chord' ? { grid, kitId: kit.id, pads: hintPads(pad) } : undefined;
   updateUi({ selectedPad: { grid, pad }, activeGrid: grid, ...(hints && { hints }) });
@@ -144,6 +155,7 @@ export function padUp(grid: GridIndex, pad: number) {
   const key = `${grid}:${pad}`;
   const h = held.get(key);
   held.delete(key);
+  stopLiveArp(key);
   flash(grid, pad, false);
   if (!h) return;
   const kit = kitOnGrid(store.get().project, grid);
@@ -161,6 +173,16 @@ export function padUp(grid: GridIndex, pad: number) {
 }
 
 // ---------- banks & grids ----------
+
+/** Turn the arpeggiator on or off for the kit on a grid (melodic kits only). */
+export function toggleArp(grid: GridIndex = store.get().ui.activeGrid) {
+  const p = store.get().project;
+  const kit = kitOnGrid(p, grid);
+  if (kit.kind !== 'melodic') return toast('The arpeggiator works on melodic kits');
+  const on = !kit.arp?.on;
+  updateProject((x) => ({ ...x, kits: x.kits.map((k) => (k.id === kit.id && k.kind === 'melodic' ? { ...k, arp: { ...DEFAULT_ARP, ...k.arp, on } } : k)) }));
+  toast(on ? `Arp on: ${kit.name}${kit.mode === 'chord' ? '' : ' (switch it to chord mode to hear it)'}` : `Arp off: ${kit.name}`);
+}
 
 export function switchGrid() { updateUi((u) => ({ activeGrid: (1 - u.activeGrid) as GridIndex })); }
 
@@ -279,9 +301,13 @@ function tick() {
           const pad = kit.pads[ev.pad];
           const bus: Bus = e.graph.layerBus(l.id, ev.grid);
           bus.gain.gain.value = l.volume * liveBusValue(l.id, 'volume');
-          e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
-            grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
-          });
+          if (isArpKit(kit)) {
+            scheduleArpHold({ graph: e.graph, kit, key: projectKey(s.project), pad: ev.pad, grid: ev.grid, bus, start: t, dur: ev.dur * beatDur, origin: startAt, spb: beatDur });
+          } else {
+            e.graph.trigger(kit, e.buffers.get(kit.id)?.[ev.pad] ?? null, pad, {
+              grid: ev.grid, when: t, bus, holdFor: pad.mode === 'hold' ? ev.dur * beatDur : undefined,
+            });
+          }
           playbackFlash(ev, raw.id === s.ui.recordingLayerId ? 'live' : layerIndex.get(raw.id)!, t, t + (pad.mode === 'hold' ? Math.max(0.09, ev.dur * beatDur) : 0.12));
         }
       }

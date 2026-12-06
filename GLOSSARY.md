@@ -15,6 +15,8 @@
 - **User kit**: A kit built from the user's chops.
 - **Project key**: The one key and scale (for example A aeolian) that every melodic kit in a project plays in, so the two grids never clash. Set in the top bar.
 - **Chord mode / Note mode**: A melodic kit's mode. In chord mode each pad plays a chord from the project key. In note mode each pad plays a single note of the project key's scale.
+- **Hint**: A soft glow on the chord pads that usually sound good after the chord you just played. Guidance only: every pad still plays.
+- **Arpeggiator (arp)**: A melodic kit option. Holding a chord pad plays the chord's notes one at a time (up, down, up-down or random) at 1/8, 1/16 or 1/8-triplet steps, locked to the beat. Layers still record the pad hold, and the arp is re-played from it.
 - **Track**: A list of scenes played at one BPM.
 - **Scene**: A stack of loop layers that share one length. You switch between scenes, and a queued scene starts at the end of the current loop.
 - **Layer**: One recorded pass of pad hits inside a scene.

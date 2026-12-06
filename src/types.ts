@@ -28,6 +28,11 @@ export interface DrumKit extends KitBase {
   source: DrumKitId;
 }
 
+export type ArpPattern = 'up' | 'down' | 'updown' | 'random';
+/** '8' = 1/8 notes, '16' = 1/16 notes, '8t' = 1/8 triplets */
+export type ArpRate = '8' | '16' | '8t';
+export interface ArpSettings { on: boolean; pattern: ArpPattern; rate: ArpRate }
+
 export interface MelodicKit extends KitBase {
   kind: 'melodic';
   instrument: InstrumentId;
@@ -36,6 +41,8 @@ export interface MelodicKit extends KitBase {
   /** @deprecated see tonic */
   scale?: string;
   mode: MelodicMode;
+  /** arpeggiator for chord pads (missing = off) */
+  arp?: ArpSettings;
 }
 
 /** The one key and scale every melodic kit in a project plays in. */

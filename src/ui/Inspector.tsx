@@ -1,9 +1,10 @@
 import { Mode, Note } from 'tonal';
 import { projectKey } from '../harmony';
+import { ARP_PATTERNS, ARP_RATES, DEFAULT_ARP } from '../arp';
 import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
-import type { InstrumentId, Kit, PadSettings } from '../types';
+import type { ArpSettings, InstrumentId, Kit, PadSettings } from '../types';
 
 function patchKit(id: string, fn: (k: Kit) => Kit) {
   updateProject((p) => ({ ...p, kits: p.kits.map((k) => (k.id === id ? fn(k) : k)) }));
@@ -20,6 +21,9 @@ export function Inspector() {
 
   const setPad = (patch: Partial<PadSettings>) =>
     padIdx !== null && patchKit(kit.id, (k) => ({ ...k, pads: k.pads.map((p, i) => (i === padIdx ? { ...p, ...patch } : p)) }));
+
+  const setArp = (patch: Partial<ArpSettings>) =>
+    patchKit(kit.id, (k) => (k.kind === 'melodic' ? { ...k, arp: { ...DEFAULT_ARP, ...k.arp, ...patch } } : k));
 
   const addKit = (kind: 'melodic' | 'user') =>
     updateProject((p) => {
@@ -57,6 +61,24 @@ export function Inspector() {
               <option value="note">Single notes (note mode)</option>
             </select>
           </label>
+          {kit.mode === 'chord' && (
+            <div className="row">
+              <label title="Hold a chord pad to play its notes one at a time, in time with the beat (N)">Arp
+                <select
+                  value={kit.arp?.on ? kit.arp.pattern : ''}
+                  onChange={(e) => setArp(e.target.value ? { on: true, pattern: e.target.value as ArpSettings['pattern'] } : { on: false })}
+                >
+                  <option value="">Off</option>
+                  {ARP_PATTERNS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+              <label>Rate
+                <select value={kit.arp?.rate ?? DEFAULT_ARP.rate} onChange={(e) => setArp({ rate: e.target.value as ArpSettings['rate'] })}>
+                  {ARP_RATES.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <p className="hint">
             Plays in the project key, {key.tonic} {key.scale} (set it in the top bar): {Mode.notes(key.scale, key.tonic).map((n) => Note.pitchClass(n)).join(' ')}
           </p>
