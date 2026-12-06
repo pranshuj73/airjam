@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chord, Note } from 'tonal';
 import { driveCurve, GUITAR_TOP, guitarRoot, guitarVoicing, ksString, MUD_LINE, powerChord, strumMix, strumOffsets } from './audio/guitar';
 import { chordSet } from './theory';
+import { kitSignature, melodicContent, melodicKit } from './kits';
 
 /** Small seeded PRNG so renders are reproducible. */
 function seeded(seed = 1) {
@@ -92,12 +93,38 @@ describe('rendered strings stay sane', () => {
     expect(energy(muted, 11025)).toBeLessThan(energy(open, 11025) * 0.05);
   });
 
-  it('the drive curve never leaves ±1', () => {
+  it('the drive curve never leaves ±1 (and so neither does the amp before its EQ)', () => {
     for (const k of [1.6, 5, 9]) {
       const c = driveCurve(k);
       expect(peak(c)).toBeLessThanOrEqual(1 + 1e-6);
       expect(c[0]).toBeCloseTo(-1);
       expect(c[c.length - 1]).toBeCloseTo(1);
     }
+  });
+});
+
+describe('guitar kits', () => {
+  const key = { tonic: 'A', scale: 'aeolian' };
+
+  it('power chord pads keep their scale degree and play root-fifth-octave', () => {
+    const kit = { ...melodicKit('guitar-crunch', 'Crunch'), guitar: { power: true } };
+    const pads = melodicContent(kit, key);
+    const chords = chordSet('A', 'aeolian');
+    pads.forEach((p, i) => {
+      expect(p.notes).toHaveLength(3);
+      expect(p.notes[1] - p.notes[0]).toBe(7);
+      expect(p.notes[2] - p.notes[0]).toBe(12);
+      expect(p.notes[0] % 12).toBe(Note.chroma(Chord.get(chords[i].symbol).tonic!)!);
+      expect(p.label).toMatch(/^[IV]+5↑?$/);
+    });
+    expect(pads[0].label).toBe('I5');
+    expect(pads[3].notes[0]).toBe(pads[0].notes[0] + 12);
+  });
+
+  it('palm mute and power chords re-render the kit', () => {
+    const kit = melodicKit('guitar', 'Clean');
+    const base = kitSignature(kit, [], key);
+    expect(kitSignature({ ...kit, guitar: { palmMute: true } }, [], key)).not.toBe(base);
+    expect(kitSignature({ ...kit, guitar: { power: true } }, [], key)).not.toBe(base);
   });
 });

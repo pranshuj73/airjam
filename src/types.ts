@@ -43,6 +43,15 @@ export interface MelodicKit extends KitBase {
   mode: MelodicMode;
   /** arpeggiator for chord pads (missing = off) */
   arp?: ArpSettings;
+  /** guitar kits only: power chords on the chord pads, and palm-muted (damped) playing */
+  guitar?: GuitarOptions;
+}
+
+export interface GuitarOptions {
+  /** chord pads play root–fifth–octave power chords */
+  power?: boolean;
+  /** strings damped by the picking hand: short, dark, chunky notes */
+  palmMute?: boolean;
 }
 
 /** The one key and scale every melodic kit in a project plays in. */
