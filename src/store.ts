@@ -79,6 +79,8 @@ export interface UiState {
   kb: KeyboardState;
   /** the timeline's selected layer (keeps it inside the visible window of rows) */
   selectedLayerId: string | null;
+  /** the timeline's keyboard cursor, in beats from the loop start */
+  tlCursor: number;
   /** the side panel on show (one at a time, so nothing scrolls) */
   sidePanel: PanelId;
 }
@@ -117,6 +119,7 @@ export const store = createStore({
     arrangeAt: null,
     kb: { mode: 'play', seq: '', panel: null },
     selectedLayerId: null,
+    tlCursor: 0,
     sidePanel: 'pad',
   },
 });

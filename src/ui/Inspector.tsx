@@ -5,12 +5,15 @@ import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
 import type { ArpSettings, InstrumentId, Kit, PadSettings } from '../types';
+import { usePanelKeys } from './panelKeys';
+import { padBindings } from './padKeys';
 
 function patchKit(id: string, fn: (k: Kit) => Kit) {
   updateProject((p) => ({ ...p, kits: p.kits.map((k) => (k.id === id ? fn(k) : k)) }));
 }
 
 export function Inspector() {
+  usePanelKeys('pad', padBindings);
   const project = useStore((s) => s.project);
   const ui = useStore((s) => s.ui);
   const grid = ui.selectedPad?.grid ?? ui.activeGrid;
