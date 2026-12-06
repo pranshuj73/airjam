@@ -59,6 +59,10 @@ airjam is played from the keyboard, and everything else is reachable from it too
 
 **In a panel**: `j`/`k` move between its controls, `h`/`l` adjust the focused one (`H`/`L` ×10), `Enter` or `x` activates it (or starts editing a text field; `Enter`/`Esc` finishes), `g`/`G` jump to the first/last control. `Esc` hands the keyboard back to the pads. `Space` and `` ` `` keep working.
 
+**Timeline** (`Space t`): a cursor sits on the selected layer's grid. `j`/`k` pick the layer, `h`/`l` move a step (the layer's quantize grid, 1/16 when off), `w`/`b` jump a beat, `0`/`$` go to the start/end. `a` adds a hit for the selected pad at the cursor (`A` an accent), `x` deletes the hit under it, `.` toggles its accent, `H`/`L` move it a step, `y`/`p` copy a layer's hits and paste them into another. `m` mute, `s` solo, `q` cycles quantize (1/16 → 1/8 → 1/4 → off), `[`/`]` swing, `-`/`+` volume, `d d` deletes the layer, `u`/`U` undo/redo the last layer.
+
+**Pad & kit** (`Space p`): `h`/`j`/`k`/`l` (or arrows) move the selected pad around its 4x4, `g` jumps to the other grid, `'` then a pad key picks that pad and plays it, `Enter` plays the selected pad (never recorded). On the pad: `-`/`+` gain, `[`/`]` pitch, `<`/`>` pan, `o` one-shot/hold, `c` choke group, `s` sidechain trigger. On the kit: `i` instrument, `M` chord/note mode, `n` arp on/off, `P` arp pattern, `R` arp rate, `J`/`K` previous/next bank.
+
 The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
