@@ -1,6 +1,7 @@
 import { launchScene } from '../controller';
 import { exportSceneWav, exportStems } from '../export';
 import { GROOVES, insertGroove } from '../grooves';
+import { resampleScene } from '../resample';
 import { uid } from '../kits';
 import { currentScene, newScene, toast, updateProject, updateScene, updateUi, useStore } from '../store';
 import type { Bars } from '../types';
@@ -77,6 +78,11 @@ export function Scenes() {
       <div className="row">
         <button onClick={() => run(() => exportSceneWav(scene.id), 'scene')} disabled={!scene.layers.length}>Export scene WAV</button>
         <button onClick={() => run(() => exportStems(scene.id), 'stems')} disabled={!scene.layers.length}>Export stems</button>
+        <button
+          onClick={() => resampleScene(scene.id).catch((e) => toast(`Resample failed: ${e.message}`))}
+          disabled={!scene.layers.length}
+          title="Bounce one loop of this scene to a sample and open it in the chop editor"
+        >Resample → chop</button>
       </div>
     </section>
   );

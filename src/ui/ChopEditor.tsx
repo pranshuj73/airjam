@@ -158,9 +158,19 @@ function preview(chop: Chop) {
   node.start();
 }
 
+let openOn: string | null = null;
+/** Open the chop editor showing one sample (e.g. a fresh resample). */
+export function openChopEditor(sampleId: string) {
+  openOn = sampleId;
+  updateUi({ modal: 'chopEditor' });
+}
+
 export function ChopEditor() {
   const project = useStore((s) => s.project);
-  const [sampleId, setSampleId] = useState<string | null>(project.samples[0]?.id ?? null);
+  const [sampleId, setSampleId] = useState<string | null>(() => {
+    const want = openOn; openOn = null;
+    return want && project.samples.some((s) => s.id === want) ? want : project.samples[0]?.id ?? null;
+  });
   const [view, setView] = useState<[number, number]>([0, 1]);
   const [selected, setSelected] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ kind: 'new' | 'start' | 'end' | 'pan'; x0: number; t0: number; chopId?: string; view0?: [number, number] } | null>(null);
