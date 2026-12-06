@@ -5,6 +5,9 @@ import type { GridIndex, Mix } from '../types';
 import { makeImpulse } from './synth';
 
 export const DEFAULT_MIX: Mix = { reverb: [0.05, 0.2], delay: [0, 0.08] };
+/** Projects saved before the mix existed had no sends: keep them sounding as they did. */
+export const DRY_MIX: Mix = { reverb: [0, 0], delay: [0, 0] };
+export const projectMix = (p: { mix?: Mix }): Mix => p.mix ?? DRY_MIX;
 
 /** Dotted-eighth delay, the classic "sounds right at any tempo" echo. */
 export const delaySeconds = (bpm: number) => (60 / bpm) * 0.75;

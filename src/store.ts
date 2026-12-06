@@ -5,6 +5,7 @@ import { defaultKits, uid } from './kits';
 import { migrateProject, NEW_PROJECT_KEY } from './harmony';
 import type { FocusTarget, GridIndex, LiveParam, Prefs, Project, Scene } from './types';
 import { DEFAULT_LIVE, type LiveValues } from './audio/engine';
+import { DEFAULT_MIX } from './audio/fx';
 
 export function newScene(name = 'Scene 1'): Scene {
   return { id: uid(), name, bars: 2, layers: [], redo: [] };
@@ -17,6 +18,7 @@ export function newProject(): Project {
     name: 'Untitled jam',
     bpm: 100,
     metronome: true,
+    mix: DEFAULT_MIX,
     key: NEW_PROJECT_KEY,
     kits,
     gridKits: [kits[0].id, kits[2].id],

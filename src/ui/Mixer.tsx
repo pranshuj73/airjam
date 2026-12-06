@@ -1,4 +1,4 @@
-import { DEFAULT_MIX } from '../audio/fx';
+import { projectMix } from '../audio/fx';
 import { setSend } from '../mix';
 import { useStore } from '../store';
 import type { GridIndex, Mix } from '../types';
@@ -10,7 +10,7 @@ const ROWS: { kind: keyof Mix; label: string; title: string }[] = [
 
 /** Per-grid reverb/delay sends. The master output is limited, so it never clips. */
 export function Mixer() {
-  const mix = useStore((s) => s.project.mix ?? DEFAULT_MIX);
+  const mix = useStore((s) => projectMix(s.project));
   return (
     <section className="panel mixer">
       <h2>Mix</h2>

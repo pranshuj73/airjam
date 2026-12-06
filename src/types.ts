@@ -135,7 +135,7 @@ export interface Project {
   sidechain?: number;
   /** key every melodic kit plays in (missing in old projects: see harmony.ts projectKey) */
   key?: ProjectKey;
-  /** reverb/delay sends per grid (missing = DEFAULT_MIX) */
+  /** reverb/delay sends per grid (missing = no sends, as saved before the mix existed) */
   mix?: Mix;
   kits: Kit[];
   /** kit id loaded on each grid (the grid's bank) */

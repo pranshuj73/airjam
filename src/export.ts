@@ -2,7 +2,7 @@
 import { get, set } from 'idb-keyval';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
-import { DEFAULT_MIX } from './audio/fx';
+import { projectMix } from './audio/fx';
 import { songScenes } from './arrange';
 import { quantizedTime, samples } from './controller';
 import { velocityGain } from './groove';
@@ -53,7 +53,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeatsArg
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SR), SR);
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
-  graph.setMix(project.mix ?? DEFAULT_MIX, 0);
+  graph.setMix(projectMix(project), 0);
   const bufs = new Map<string, (AudioBuffer | null)[]>();
   const key = projectKey(project);
   for (const kit of project.kits) {
