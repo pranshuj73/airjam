@@ -1,9 +1,10 @@
 // Layer timeline under the grids: one lane per layer, hits drawn across the loop, shared playhead.
 import { loopBeats, quantizedTime, patchLayer, redoLayer, removeLayer, setFocus, undoLayer } from '../controller';
-import { currentScene, useStore } from '../store';
-import { memo, useEffect, useRef } from 'react';
+import { currentScene, store, toast, useStore } from '../store';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
 import { LAYER_SHADES, LIVE_SHADE } from './Grid';
+import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, isAccent } from '../groove';
 
 export function Timeline() {
   // narrow selectors: the beat changes every tick and is only read by <Playhead/>
@@ -51,12 +52,19 @@ export function Timeline() {
                 >
                   <option value="">Off</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option>
                 </select>
+                <input
+                  type="range" className="swing" min={0} max={MAX_SWING} step={0.01} value={l.swing ?? 0}
+                  disabled={!l.quantize}
+                  onChange={(e) => patchLayer(l.id, { swing: +e.target.value })}
+                  aria-label="Swing"
+                  title={l.quantize ? `Swing ${Math.round((l.swing ?? 0) * 100)}% (pushes the off-beat ${l.quantize === 16 ? '16ths' : '8ths'} late)` : 'Swing needs quantize on'}
+                />
                 <button onClick={() => setFocus({ kind: 'layer', layerId: l.id })} title="Gesture focus on this layer">◎</button>
                 <button onClick={() => removeLayer(l.id)} title="Clear layer">✕</button>
               </div>
               <div className="tl-lane">
                 {bars.map((left, i) => <span key={i} className="bar" style={{ left }} />)}
-                <LaneHits events={l.events} quantize={l.quantize} loop={L} color={color} />
+                <LaneHits layerId={l.id} events={l.events} quantize={l.quantize} swing={l.swing ?? 0} loop={L} color={color} />
               </div>
             </div>
           );
@@ -75,9 +83,36 @@ function Playhead({ loop }: { loop: number }) {
   return <span className="playhead" style={{ left: `${(beat / loop) * 100}%` }} />;
 }
 
-/** A lane's hits on one canvas: x = time in the loop, y = which of the 32 pads. Redrawn only when its inputs change. */
-const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { events: PadEvent[]; quantize: QuantizeGrid; loop: number; color: string }) {
+interface LaneProps { layerId: string; events: PadEvent[]; quantize: QuantizeGrid; swing: number; loop: number; color: string }
+
+/** Where a hit is drawn in a w x h lane (CSS px). Drawing and hit-testing share it. */
+function hitBox(ev: PadEvent, p: Pick<LaneProps, 'quantize' | 'swing' | 'loop'>, w: number, h: number) {
+  const t = quantizedTime(ev, p, p.loop);
+  const rowH = Math.max(2, h / 32);
+  const accent = isAccent(ev.vel);
+  const y = ((ev.grid * 16 + ev.pad) / 32) * h;
+  return {
+    x: (t / p.loop) * w,
+    len: Math.max(3, (Math.min(ev.dur, p.loop - t) / p.loop) * w),
+    y: accent ? Math.max(0, y - rowH / 2) : y,
+    rowH: accent ? rowH * 2 : rowH,
+    accent,
+  };
+}
+
+const DRAG_PX = 4;
+
+/**
+ * A lane's hits on one canvas: x = time in the loop, y = which of the 32 pads. Redrawn only when its inputs change.
+ * Editing: click empty space to add a hit for the selected pad, click a hit to delete it, drag it to move it
+ * (snapped to the layer's grid), Shift-click to toggle an accent.
+ */
+const LaneHits = memo(function LaneHits(props: LaneProps) {
+  const { layerId, events, quantize, swing, loop, color } = props;
   const ref = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<{ index: number; x0: number; moved: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ index: number; time: number } | null>(null);
+
   useEffect(() => {
     const cv = ref.current!;
     const draw = () => {
@@ -87,19 +122,92 @@ const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { eve
       const g = cv.getContext('2d')!;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
-      g.fillStyle = color;
-      const rowH = Math.max(2, h / 32);
-      for (const ev of events) {
-        const t = quantizedTime(ev, { quantize }, loop);
-        const x = (t / loop) * w;
-        const len = Math.max(3, (Math.min(ev.dur, loop - t) / loop) * w);
-        g.fillRect(x, ((ev.grid * 16 + ev.pad) / 32) * h, len, rowH);
-      }
+      events.forEach((raw, i) => {
+        const ev = preview?.index === i ? { ...raw, time: preview.time } : raw;
+        const b = hitBox(ev, { quantize, swing, loop }, w, h);
+        g.fillStyle = color;
+        g.globalAlpha = preview?.index === i ? 0.6 : 1;
+        g.fillRect(b.x, b.y, b.len, b.rowH);
+        if (b.accent) { g.fillStyle = '#fff'; g.fillRect(b.x, b.y, 2, b.rowH); }
+      });
+      g.globalAlpha = 1;
     };
     draw();
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [events, quantize, loop, color]);
-  return <canvas ref={ref} className="hits" aria-hidden />;
+  }, [events, quantize, swing, loop, color, preview]);
+
+  const local = (e: React.PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  /** Loop position under x, snapped to the layer's grid (1/16 when quantize is off). */
+  const snapAt = (x: number, w: number) => {
+    const step = quantize ? 4 / quantize : 0.25;
+    const t = Math.round(((x / w) * loop) / step) * step;
+    return ((t % loop) + loop) % loop;
+  };
+  /** The hit under the pointer: x inside its bar (with slack), nearest row within 8px. Forgiving at small sizes. */
+  const hitAt = (x: number, y: number, w: number, h: number) => {
+    let best = -1, bestD = Infinity;
+    events.forEach((ev, i) => {
+      const b = hitBox(ev, { quantize, swing, loop }, w, h);
+      if (x < b.x - 4 || x > b.x + b.len + 4) return;
+      const d = Math.abs(y - (b.y + b.rowH / 2));
+      if (d <= Math.max(8, b.rowH) && d < bestD) { best = i; bestD = d; }
+    });
+    return best;
+  };
+
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const p = local(e);
+    const i = hitAt(p.x, p.y, p.w, p.h);
+    if (i >= 0) {
+      ref.current!.setPointerCapture(e.pointerId);
+      drag.current = { index: i, x0: p.x, moved: false };
+      return;
+    }
+    // empty space: add a hit for the selected pad
+    const s = store.get();
+    const sel = s.ui.selectedPad;
+    if (!sel) { toast('Select a pad first (play or click it), then click the lane to add its hit'); return; }
+    const ev: PadEvent = { grid: sel.grid, kitId: s.project.gridKits[sel.grid], pad: sel.pad, time: snapAt(p.x, p.w), dur: 0.25, vel: e.shiftKey ? ACCENT_VEL : DEFAULT_VEL };
+    patchLayer(layerId, { events: [...events, ev] });
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const p = local(e);
+    if (!d.moved && Math.abs(p.x - d.x0) < DRAG_PX) return;
+    d.moved = true;
+    setPreview({ index: d.index, time: snapAt(p.x, p.w) });
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    const ev = events[d.index];
+    if (d.moved) {
+      const p = local(e);
+      const time = snapAt(p.x, p.w);
+      patchLayer(layerId, { events: events.map((x, i) => (i === d.index ? { ...x, time } : x)) });
+    } else if (e.shiftKey) {
+      const vel = isAccent(ev.vel) ? DEFAULT_VEL : ACCENT_VEL;
+      patchLayer(layerId, { events: events.map((x, i) => (i === d.index ? { ...x, vel } : x)) });
+    } else {
+      patchLayer(layerId, { events: events.filter((_, i) => i !== d.index) });
+    }
+    setPreview(null);
+  };
+  const onCancel = () => { drag.current = null; setPreview(null); };
+
+  return (
+    <canvas
+      ref={ref} className="hits editable"
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}
+      title="Click: add a hit for the selected pad · Click a hit: delete · Drag: move · Shift-click: accent"
+    />
+  );
 });

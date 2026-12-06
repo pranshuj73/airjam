@@ -5,6 +5,7 @@ import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { DEFAULT_MIX } from './audio/fx';
 import { songScenes } from './arrange';
 import { quantizedTime, samples } from './controller';
+import { velocityGain } from './groove';
 import { renderKit } from './kits';
 import { migrateProject, projectKey } from './harmony';
 import { isArpKit } from './arp';
@@ -79,7 +80,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeatsArg
             continue;
           }
           graph.trigger(kit, bufs.get(kit.id)?.[ev.pad] ?? null, pad, {
-            grid: ev.grid, when, bus,
+            grid: ev.grid, when, bus, gainMul: velocityGain(ev),
             holdFor: pad.mode === 'hold' ? ev.dur * spb : undefined,
           });
         }

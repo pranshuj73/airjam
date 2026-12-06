@@ -1,0 +1,3 @@
+# Velocity lives on pad events; humanize is derived, not stored
+
+A pad event carries an optional `vel` (0..1). A missing value means a normal hit (0.8), so old projects load unchanged and sound the same. A computer keyboard has no velocity, so there are only two recorded levels: normal and accent (Shift + pad). Playback adds a small random gain wobble to normal hits. That wobble is a hash of the event's grid, pad and time, not a stored number, so it is the same on every pass and in exports, and moving a hit re-rolls it. Storing velocity per event keeps room for finer dynamics later (timeline editing, MIDI input) without another format change.

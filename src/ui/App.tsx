@@ -1,11 +1,12 @@
 import { DEFAULT_SIDECHAIN } from '../audio/engine';
 import { useEffect, useRef, useState } from 'react';
 import {
-  cycleBank, cycleFocus, toggleArp, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
+  cycleBank, cycleFocus, toggleArp, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setRepeatHeld, tapTempo, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
-import { newProject, store, toast, updateProject, updateUi, useStore } from '../store';
+import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
+import { CalibrateModal } from './Calibrate';
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
@@ -45,28 +46,33 @@ function useKeyboard() {
         else if (ui.modal === 'help') e.preventDefault();
         return;
       }
+      if (e.code === 'F1') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       if (isTyping(e.target)) {
         // Enter or Escape finishes typing (BPM, names) and gives the keys back to the pads
         if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
         return;
       }
-      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
+      // pads first: Shift + pad is an accent, so Shift + / must hit the pad, not open help
       const pad = padForCode(e.code);
-      if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad); return; }
+      if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad, e.shiftKey); return; }
+      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
+      if (e.code === 'KeyH') { e.preventDefault(); setRepeatHeld(true); return; }
       if (e.repeat) return;
       const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
         Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
         Enter: () => void toggleRecord(), Backspace: undoLayer, ArrowUp: () => cycleBank(-1), ArrowDown: () => cycleBank(1), ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1), KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1), KeyN: () => toggleArp(),
+        KeyB: tapTempo,
       };
       const fn = actions[e.code as keyof typeof CONTROL_KEYS];
       if (fn) { e.preventDefault(); fn(); }
     };
     const up = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH') setRepeatHeld(false);
       const pad = padForCode(e.code);
       if (pad) padUp(pad.grid, pad.pad);
     };
     // release everything if focus is lost mid-press
-    const blur = () => { for (const g of [0, 1] as const) for (let i = 0; i < 16; i++) padUp(g, i); };
+    const blur = () => { setRepeatHeld(false); for (const g of [0, 1] as const) for (let i = 0; i < 16; i++) padUp(g, i); };
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
@@ -85,6 +91,9 @@ function Header() {
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [latency, setLatency] = useState<string>('');
+  const repeat = useStore((s) => s.prefs.repeatRate ?? 4);
+  const freeLoop = useStore((s) => !!s.prefs.freeLoop);
+  const calibrated = useStore((s) => s.prefs.inputOffsetMs);
 
   useEffect(() => {
     const t = setInterval(() => { const e = engineIfStarted(); if (e) setLatency(`${e.latencyMs().toFixed(0)}ms out`); }, 2000);
@@ -118,17 +127,28 @@ function Header() {
       <div className="transport">
         <button className={ui.playing ? 'on' : ''} onClick={() => void togglePlay()} title="Space">{ui.playing ? '■ Stop' : '▶ Play'}</button>
         <button className={`rec ${ui.recording !== 'off' ? 'on' : ''}`} onClick={() => void toggleRecord()} title="Enter">
-          {ui.recording === 'countin' ? 'Count-in…' : ui.recording === 'on' ? '● Recording' : '● Rec layer'}
+          {ui.recording === 'countin' ? 'Count-in…' : ui.recording === 'on' ? '● Recording' : ui.recording === 'free' ? '● Free loop (Enter on the “one”)' : '● Rec layer'}
         </button>
+        <label title="A scene's first layer records with no click or count-in. Your first hit starts the loop, Enter on the next “one” closes it, and the BPM and bars are worked out from it.">
+          <input type="checkbox" checked={freeLoop} onChange={(e) => updatePrefs({ freeLoop: e.target.checked })} /> Free
+        </label>
         <span className="beats" aria-label="Beat">{[0, 1, 2, 3].map((b) => <i key={b} className={ui.playing && b === beatInBar ? 'on' : ''} />)}</span>
         <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
+        <button onPointerDown={tapTempo} title="Tap tempo (B): tap a few times on the beat">Tap</button>
         <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
+        <label title="Note repeat rate: hold H and a pad">Repeat{' '}
+          <select value={repeat} onChange={(e) => updatePrefs({ repeatRate: +e.target.value })}>
+            <option value={2}>1/8</option><option value={3}>1/8T</option><option value={4}>1/16</option>
+          </select>
+        </label>
         <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
         <KeyPicker />
       </div>
-      <span className="latency">{latency}</span>
+      <button className="latency" onClick={() => updateUi({ modal: 'calibrate' })} title="Calibrate timing: tap along to clicks so recorded hits land where you meant them">
+        {calibrated !== undefined ? `${calibrated}ms calibrated` : latency || 'Calibrate'} ⏱
+      </button>
       <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>
-      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts">?</button>
       <div className="menu">
         <button onClick={() => setMenu(!menu)} aria-expanded={menu}>File ▾</button>
         {menu && (
@@ -171,7 +191,8 @@ function HelpModal() {
           {Object.entries(CONTROL_KEYS).map(([k, v]) => (
             <div key={k}><dt><kbd>{CONTROL_LABELS[k as keyof typeof CONTROL_KEYS]}</kbd></dt><dd>{v}</dd></div>
           ))}
-          <div><dt><kbd>?</kbd></dt><dd>this help</dd></div>
+          <div><dt><kbd>Shift</kbd> + pad</dt><dd>accent (louder hit, recorded as an accent)</dd></div>
+          <div><dt><kbd>F1</kbd></dt><dd>this help</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>close a popup</dd></div>
         </dl>
         <p className="hint">Hold a pad on a {SUSTAINING} sound to sustain it. Gesture moves are never recorded into layers.</p>
@@ -208,6 +229,7 @@ export function App() {
       {chop && <ChopEditor />}
       {msg && <div className="toast" role="status">{msg}</div>}
       <HelpModal />
+      <CalibrateModal />
     </div>
   );
 }

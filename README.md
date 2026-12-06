@@ -31,17 +31,24 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 | `G` | cycle gesture focus: master → left grid → right grid → each layer |
 | `T` / `Y` | previous / next live parameter (one-hand mode) |
 | `N` | arpeggiator on/off for the active grid's melodic kit |
+| `Shift` + pad | accent: a louder hit, recorded as an accent |
+| hold `H` + pad | note repeat: the pad retriggers on the beat grid at the *Repeat* rate (1/8, 1/8T, 1/16) until released; each repeat is recorded |
+| `B` | tap tempo (tap a few times on the beat; a 2 s pause starts over) |
+| `F1` | keyboard shortcuts |
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
 - **Project key**: pick the key and scale once in the top bar. Every melodic kit plays in it, so the two grids can't clash.
 - **Hints**: after you play a chord, the chord pads that usually sound good next glow softly. Turn them off with the *Hints* box in the top bar.
 - **Arpeggiator**: press `N` (or pick a pattern in the kit panel) and holding a chord pad plays its notes one at a time, in time with the beat. Choose up, down, up-down or random at 1/8, 1/16 or 1/8 triplets. Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
 - **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
-- **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume and quantize controls.
+- **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume, quantize and swing controls. Swing pushes the off-beat 16ths (on a 1/16 grid) or 8ths (on a 1/4 or 1/8 grid) late for a shuffle; it needs quantize on.
 - **Starter grooves**: Scenes → *+ Starter groove…* drops a ready-made pattern (four on the floor, boom bap, trap, lo-fi, or chords + bass) into the current scene as a new layer, using the built-in kits. Jam over it, mute it, or delete it.
 - **Mix**: per-grid reverb and delay sends (the delay is locked to the tempo). The master output runs through a limiter and a soft ceiling, so it never clips, live or in exports.
 - **Resample**: Scenes → *Resample → chop* bounces one loop of the scene to a new sample and opens it in the chop editor.
 - **Song (arrange mode)**: line scenes up in the Song panel, each with a number of loops, then *Play song*. Each scene starts on the bar line after the previous one finishes, and playback stops at the end.
+- **Editing hits**: in a layer's lane, click empty space to add a hit for the selected pad (Shift-click adds an accent), click a hit to delete it, drag it to move it (snapped to the layer's grid, or 1/16 with quantize off), and Shift-click a hit to toggle its accent. Accents show a white edge.
+- **Timing calibration**: click the latency readout (⏱) in the top bar and tap along to 12 clicks. The median lag of your taps replaces the browser's latency estimate when recorded hits are placed, so they land where you meant them. It is saved per browser, and *Reset* goes back to the estimate.
+- **Free first loop**: tick *Free* in the transport bar and record on an empty scene while stopped. There is no click or count-in: your first hit starts the loop, and pressing `Enter` on the next "one" closes it. airjam picks the bar count (1, 2, 4 or 8) and BPM whose 1/16 grid fits your hits best, leaning toward ~110 BPM, quantizes the layer to 1/16 and keeps looping from the moment you pressed `Enter`.
 
 ## Gestures
 

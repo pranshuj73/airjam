@@ -24,4 +24,10 @@
 - **Starter groove**: A built-in pattern, made only from built-in kits, that drops into a scene as a new layer so a jam never starts from silence.
 - **Resample**: Bouncing one loop of a scene to audio and adding it as a sample, ready to chop.
 - **Send**: How much of a grid goes to the shared reverb or delay. Set per grid in the mix.
+- **Velocity**: How hard a recorded hit is, 0..1. Normal hits are 0.8 and get a small stable random wobble on playback (humanize).
+- **Swing**: A per-layer delay of the off-beat grid steps (the "and"s), applied on playback after quantize. It is non-destructive, like quantize.
+- **Input offset**: How late the player's key presses land after the click they hear, measured by tapping along in *Calibrate timing*. Recorded hits are moved earlier by it. It is a global preference, not part of the project.
+- **Free loop**: A scene's first layer played with no click. The first hit starts it, Enter on the next "one" ends it, and its length sets the BPM and bar count.
+- **Note repeat**: Holding H with a pad retriggers it at the repeat rate (1/8, 1/8 triplet or 1/16), locked to the transport's grid.
+- **Accent**: A hit played with Shift held. It is louder (velocity 1) and is never humanized.
 - **Sidechain**: Ducking one grid when a sidechain-trigger pad (kicks by default) is hit on the other grid, so it pumps in time with the beat. Depth is set per project.

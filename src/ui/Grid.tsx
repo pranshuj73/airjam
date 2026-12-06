@@ -53,7 +53,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
             <button
               key={i}
               className={`pad ${lit.includes(key) ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} ${hint ? 'hint' : ''} kind-${kit.kind}`}
-              onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); padDown(grid, i); }}
+              onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); padDown(grid, i, e.shiftKey); }}
               onPointerUp={() => padUp(grid, i)}
               onPointerCancel={() => padUp(grid, i)}
               onDragOver={(e) => kit.kind === 'user' && e.preventDefault()}

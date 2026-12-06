@@ -36,7 +36,8 @@ export interface UiState {
   sceneId: string;
   queuedSceneId: string | null;
   playing: boolean;
-  recording: 'off' | 'countin' | 'on';
+  /** 'free': a scene's first layer played with no click; Enter closes it and sets BPM and bars */
+  recording: 'off' | 'countin' | 'on' | 'free';
   /** the layer being recorded into (set from the start of the count-in) */
   recordingLayerId: string | null;
   beat: number; // position in beats within loop
@@ -51,7 +52,7 @@ export interface UiState {
   camera: 'off' | 'loading' | 'on' | 'error';
   cameraInfo: string;
   /** the popup that owns the keyboard, if any */
-  modal: 'help' | 'chopEditor' | null;
+  modal: 'help' | 'chopEditor' | 'calibrate' | null;
   liveRecording: boolean;
   toast: string | null;
   /** arrange mode: the song step playing now, or null when not playing the arrangement */

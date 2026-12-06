@@ -83,6 +83,8 @@ export interface PadEvent {
   pad: number;
   time: number; // beats from loop start
   dur: number; // beats held (for hold-mode pads)
+  /** 0..1, missing = normal (0.8). Accents (Shift + pad) are 1. */
+  vel?: number;
 }
 
 export type QuantizeGrid = null | 4 | 8 | 16; // subdivisions per bar
@@ -97,6 +99,8 @@ export interface Layer {
   quantize: QuantizeGrid;
   /** id of the starter groove this layer came from (grooves.ts), if any */
   starter?: string;
+  /** delay of off-beat grid steps, 0..0.75 of a step (missing = straight) */
+  swing?: number;
 }
 
 export type Bars = 1 | 2 | 4 | 8;
@@ -155,6 +159,12 @@ export interface Prefs {
   oneHandMode: boolean;
   swapHands: boolean;
   gpu: boolean;
+  /** note repeat steps per beat: 2 = 1/8, 4 = 1/16, 3 = 1/8 triplets (missing = 4) */
+  repeatRate?: number;
+  /** record a scene's first layer freely (no click), inferring BPM and bars from it */
+  freeLoop?: boolean;
+  /** measured lag of the player's taps behind the clicks (ms); replaces the browser's latency estimate */
+  inputOffsetMs?: number;
 }
 
 export const defaultPad = (): PadSettings => ({ gain: 1, pitch: 0, pan: 0, mode: 'oneshot', choke: null });
