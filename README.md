@@ -63,6 +63,18 @@ airjam is played from the keyboard, and everything else is reachable from it too
 
 **Pad & kit** (`Space p`): `h`/`j`/`k`/`l` (or arrows) move the selected pad around its 4x4, `g` jumps to the other grid, `'` then a pad key picks that pad and plays it, `Enter` plays the selected pad (never recorded). On the pad: `-`/`+` gain, `[`/`]` pitch, `<`/`>` pan, `o` one-shot/hold, `c` choke group, `s` sidechain trigger. On the kit: `i` instrument, `M` chord/note mode, `n` arp on/off, `P` arp pattern, `R` arp rate, `J`/`K` previous/next bank.
 
+Panels with their own keys (the status line lists them while the panel has the keyboard):
+
+| Panel | Keys |
+|---|---|
+| Scenes (`Space s`) | `j`/`k` cursor, `Enter` select (queue while playing), `a` add, `D` duplicate, `r` rename, `x` `x` delete, `1` `2` `4` `8` bars (empty scenes), `n` starter groove picker (`j`/`k`, `Enter`, `n` cancels), `R` resample, `e`/`E` export WAV/stems |
+| Song (`Space g`) | `j`/`k` cursor, `J`/`K` move the entry, `a` add the current scene after the cursor, `x` remove, `+`/`-` loops, `Enter` play from the cursor, `s` stop, `e` export |
+| Mix (`Space m`) | `h`/`j`/`k`/`l` move over reverb/delay × left/right grid and sidechain, `-`/`=` ±5%, `_`/`+` ±20%, `0`–`9` set 0–90%, `M` full |
+| Live (`Space l`) | `j`/`k` parameter, `h`/`l` adjust (`H`/`L` coarse), `c` camera, `f` focus, `1` one-hand, `s` swap hands, `u` GPU, `r` record performance |
+| Project (`Space o`) | fields on `j`/`k` + `h`/`l`; `n` rename, `-`/`=` BPM ±1, `_`/`+` ±10, `b` tap, `c` click, `f` free loop, `r` repeat rate, `C` calibrate, `t`/`T` tonic, `s`/`S` scale, `i` hints, `w` save, `o` open, `e` export WAV, `I` import & chop, `N` new |
+
+Long lists (scenes, song) never scroll: they show the rows around the cursor with "↑/↓ N more".
+
 The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).

@@ -93,8 +93,8 @@ export function addScene() {
   else launchScene(sc.id);
 }
 
-export function duplicateScene() {
-  const scene = currentScene();
+export function duplicateScene(id?: string) {
+  const scene = (id && store.get().project.scenes.find((s) => s.id === id)) || currentScene();
   const sc = { ...scene, id: uid(), name: `${scene.name} copy`, layers: scene.layers.map((l) => ({ ...l, id: uid() })), redo: [] };
   updateProject((p) => ({ ...p, scenes: [...p.scenes, sc] }));
 }
@@ -161,7 +161,7 @@ export const COMMANDS: Command[] = [
   { id: 'scene.next', title: 'Queue next scene', group: 'scenes', leader: ']', key: '→', run: () => queueScene(1) },
   { id: 'scene.prev', title: 'Queue previous scene', group: 'scenes', leader: '[', key: '←', run: () => queueScene(-1) },
   { id: 'scene.new', title: 'New scene', group: 'new', leader: 'ns', run: addScene },
-  { id: 'scene.dup', title: 'Duplicate scene', group: 'new', leader: 'nd', run: duplicateScene },
+  { id: 'scene.dup', title: 'Duplicate scene', group: 'new', leader: 'nd', run: () => duplicateScene() },
   ...GROOVES.map((g, i): Command => ({
     id: `groove.${g.id}`, title: `Starter groove: ${g.name}`, group: 'new', leader: `n${i + 1}`, run: () => insertGroove(g.id),
   })),
