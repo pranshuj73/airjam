@@ -1,0 +1,11 @@
+/* Popup keyboard affordances (K3). Colors come from the tokens in styles.css. */
+.key-strip { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); color: var(--mut); font: 11px/1.6 ui-monospace, monospace; flex: none; }
+.key-strip kbd { color: var(--fg); }
+.modal [data-kb-focus] { outline: 1px solid var(--acc-2); outline-offset: 2px; }
+.chop-editor { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+.chop-editor .chip-list { flex-wrap: nowrap; overflow: hidden; }
+.chop-editor .chip.more { cursor: default; color: var(--mut); }
+.chop-editor .chop-status { font: 12px/1.5 ui-monospace, monospace; color: var(--mut); margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chop-editor .chop-status b { color: var(--fg); font-weight: normal; }
+.chop-editor .assigning { color: var(--acc-2); }
+.help-filter { width: 100%; margin: 4px 0 8px; }

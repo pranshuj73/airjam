@@ -21,7 +21,7 @@ function KeyHints() {
     const own = ownBindings(kb.panel);
     return (
       <span className="sl-keys">
-        {own.filter((b) => b.hint !== false).map((b) => <span key={b.key}><kbd>{b.display ?? b.key}</kbd> {b.label}</span>)}
+        {own.filter((b) => b.hint !== false && !b.hidden).map((b) => <span key={b.key}><kbd>{b.display ?? b.key}</kbd> {b.label}</span>)}
         <span className="hint">{GENERIC_HINT}</span>
         <span><kbd>Space</kbd> leader</span><span><kbd>`</kbd> play/stop</span><span><kbd>Esc</kbd> back to pads</span>
       </span>

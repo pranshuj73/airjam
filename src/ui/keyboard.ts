@@ -81,10 +81,17 @@ export function useKeyboard() {
       const ui = store.get().ui;
       // a popup owns the keyboard: nothing reaches pads or panels underneath
       if (ui.modal) {
+        // a text field inside the popup keeps its keys; Enter/Esc hand them back to the popup
+        if (isTyping(e.target)) {
+          if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
+          return;
+        }
         if (e.code === 'Escape') { e.preventDefault(); updateUi({ modal: null }); return; }
         // the leader still works over help and the chop editor (not over calibration, where every key is a tap)
-        if (e.code === 'Space' && ui.modal !== 'calibrate' && !isTyping(e.target)) { e.preventDefault(); updateUi({ modal: null }); openLeader(); return; }
-        if (ui.modal === 'help') e.preventDefault();
+        if (e.code === 'Space' && ui.modal !== 'calibrate') { e.preventDefault(); updateUi({ modal: null }); openLeader(); return; }
+        // the popup's own keys, then the generic focus ring over its controls (panelKeys.ts)
+        if (handlePanelKey(ui.modal, e)) { e.preventDefault(); return; }
+        if (ui.modal === 'help' || padForCode(e.code)) e.preventDefault();
         return;
       }
       if (ui.kb.mode === 'palette') return; // Palette.tsx handles its own keys
