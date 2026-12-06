@@ -2,6 +2,7 @@
 import { get, set } from 'idb-keyval';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
+import { DEFAULT_MIX } from './audio/fx';
 import { quantizedTime, samples } from './controller';
 import { renderKit } from './kits';
 import { sampleKey, store } from './store';
@@ -46,6 +47,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SR), SR);
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
+  graph.setMix(project.mix ?? DEFAULT_MIX, 0);
   const bufs = new Map<string, (AudioBuffer | null)[]>();
   for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples));
   let t0 = 0;

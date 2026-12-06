@@ -10,6 +10,7 @@ import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
 import { Live } from './Live';
+import { Mixer } from './Mixer';
 import { Scenes } from './Scenes';
 import { Timeline } from './Timeline';
 import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synth';
@@ -196,6 +197,7 @@ export function App() {
         <div className="side">
           <Live />
           <Inspector />
+          <Mixer />
           <Scenes />
         </div>
       </main>

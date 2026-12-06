@@ -106,6 +106,9 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .scene.add { justify-content: center; align-items: center; color: var(--mut); }
 @keyframes blink { 50% { border-color: var(--line); } }
 .scene-tools input { width: 120px; }
+.mixer-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 10px; align-items: center; }
+.mixer-grid .hint { margin: 0; }
+.mixer-grid input[type="range"] { width: 100%; min-width: 0; }
 .main-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
 .timeline { display: flex; flex-direction: column; min-height: 140px; }
 .tl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }

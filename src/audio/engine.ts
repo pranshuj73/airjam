@@ -1,7 +1,8 @@
 // Audio engine: buses, voices, choke groups, live parameters.
 // Pads are plain Web Audio buffer sources started straight from the key handler (#3).
-import type { GridIndex, Kit, LiveParam, PadSettings } from '../types';
-import { instrumentPlayback, makeImpulse } from './synth';
+import type { GridIndex, Kit, LiveParam, Mix, PadSettings } from '../types';
+import { buildFx, buildOutput, delaySeconds, GridSends, type FxReturns } from './fx';
+import { instrumentPlayback } from './synth';
 
 /** Release for voices without their own (drums, chops). */
 const DEFAULT_RELEASE = 0.03;
@@ -38,20 +39,6 @@ export class Bus {
 /** 0..1 → 80Hz..20kHz, exponential. */
 export const filterHz = (v: number) => 80 * Math.pow(250, Math.min(1, Math.max(0, v)));
 
-/** Shared FX return: delay + reverb, fed by every bus's send. */
-function buildFx(ctx: BaseAudioContext, out: AudioNode, bpm: number) {
-  const input = ctx.createGain();
-  const delay = ctx.createDelay(2);
-  delay.delayTime.value = (60 / bpm) * 0.75;
-  const fb = ctx.createGain(); fb.gain.value = 0.35;
-  const verb = ctx.createConvolver(); verb.buffer = makeImpulse(ctx);
-  const ret = ctx.createGain(); ret.gain.value = 0.8;
-  input.connect(delay); delay.connect(fb).connect(delay); delay.connect(ret);
-  input.connect(verb).connect(ret);
-  ret.connect(out);
-  return { input, delay };
-}
-
 interface Voice {
   src: AudioBufferSourceNode;
   env: GainNode;
@@ -79,7 +66,10 @@ export class Graph {
   readonly grids: [Bus, Bus];
   readonly layerBuses = new Map<string, Bus>();
   readonly out: GainNode;
-  private fx: { input: GainNode; delay: DelayNode };
+  /** the limited final signal (what reaches the speakers) */
+  readonly final: AudioNode;
+  readonly sends: GridSends;
+  private fx: FxReturns;
   private voices = new Set<Voice>();
   /** semitone offsets */
   pitch = 0;
@@ -91,15 +81,17 @@ export class Graph {
   constructor(readonly ctx: BaseAudioContext, bpm: number) {
     this.bpm = bpm;
     this.out = ctx.createGain();
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -3; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.1;
-    this.out.connect(limiter).connect(ctx.destination);
+    this.final = buildOutput(ctx, this.out);
     this.fx = buildFx(ctx, this.out, bpm);
     this.master = new Bus(ctx, this.out, this.fx.input);
     this.grids = [new Bus(ctx, this.master.input, this.fx.input), new Bus(ctx, this.master.input, this.fx.input)];
+    this.sends = new GridSends(ctx, [this.grids[0].filter, this.grids[1].filter], this.fx);
   }
 
-  setBpm(bpm: number) { this.bpm = bpm; this.fx.delay.delayTime.setTargetAtTime((60 / bpm) * 0.75, this.ctx.currentTime, 0.05); }
+  setBpm(bpm: number) { this.bpm = bpm; this.fx.delay.delayTime.setTargetAtTime(delaySeconds(bpm), this.ctx.currentTime, 0.05); }
+
+  /** Per-grid reverb/delay send levels. */
+  setMix(mix: Mix, when = this.ctx.currentTime) { this.sends.set(mix, when); }
 
   layerBus(layerId: string, grid: GridIndex): Bus {
     const key = `${layerId}:${grid}`;
@@ -190,7 +182,7 @@ export class Engine {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
     this.graph = new Graph(this.ctx, bpm);
     this.recordDest = this.ctx.createMediaStreamDestination();
-    this.graph.out.connect(this.recordDest);
+    this.graph.final.connect(this.recordDest);
   }
 
   async resume() { if (this.ctx.state !== 'running') await this.ctx.resume(); }

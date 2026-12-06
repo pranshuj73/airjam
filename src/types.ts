@@ -93,6 +93,12 @@ export interface Scene {
   redo: Layer[];
 }
 
+/** Per-grid send levels (0..1), indexed by grid. */
+export interface Mix {
+  reverb: [number, number];
+  delay: [number, number];
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -100,6 +106,8 @@ export interface Project {
   metronome: boolean;
   /** sidechain duck depth 0..1 (missing = default) */
   sidechain?: number;
+  /** reverb/delay sends per grid (missing = DEFAULT_MIX) */
+  mix?: Mix;
   kits: Kit[];
   /** kit id loaded on each grid (the grid's bank) */
   gridKits: [string, string];
