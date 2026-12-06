@@ -6,6 +6,7 @@ import {
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
 import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
+import { CalibrateModal } from './Calibrate';
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
@@ -89,6 +90,7 @@ function Header() {
   const [latency, setLatency] = useState<string>('');
   const repeat = useStore((s) => s.prefs.repeatRate ?? 4);
   const freeLoop = useStore((s) => !!s.prefs.freeLoop);
+  const calibrated = useStore((s) => s.prefs.inputOffsetMs);
 
   useEffect(() => {
     const t = setInterval(() => { const e = engineIfStarted(); if (e) setLatency(`${e.latencyMs().toFixed(0)}ms out`); }, 2000);
@@ -138,7 +140,9 @@ function Header() {
         </label>
         <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
       </div>
-      <span className="latency">{latency}</span>
+      <button className="latency" onClick={() => updateUi({ modal: 'calibrate' })} title="Calibrate timing: tap along to clicks so recorded hits land where you meant them">
+        {calibrated !== undefined ? `${calibrated}ms calibrated` : latency || 'Calibrate'} ⏱
+      </button>
       <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>
       <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts">?</button>
       <div className="menu">
@@ -219,6 +223,7 @@ export function App() {
       {chop && <ChopEditor />}
       {msg && <div className="toast" role="status">{msg}</div>}
       <HelpModal />
+      <CalibrateModal />
     </div>
   );
 }

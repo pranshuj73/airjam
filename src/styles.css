@@ -53,7 +53,9 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .beats { display: inline-flex; gap: 4px; }
 .beats i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
 .beats i.on { background: var(--acc-2); }
-.latency { color: var(--mut); font-size: 12px; margin-left: auto; }
+.latency { color: var(--mut); font-size: 12px; margin-left: auto; background: none; border: 0; cursor: pointer; }
+.latency:hover { color: inherit; }
+.cal-pad { display: block; width: 100%; padding: 28px; font-size: 20px; margin: 12px 0; }
 .menu { position: relative; }
 .menu-pop {
   position: absolute; right: 0; top: 110%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px;

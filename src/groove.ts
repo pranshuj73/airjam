@@ -70,6 +70,25 @@ export function inferLoop(length: number, hits: number[], lo = 50, hi = 200): { 
   return { bars, bpm: Math.min(hi, Math.max(lo, (bars * 240) / length)) };
 }
 
+// ---------- latency calibration ----------
+
+/**
+ * How late the player's taps land after the clicks they hear, in seconds: the median of each tap's
+ * distance to its nearest click. Taps further than ~0.4 of a click gap from any click are strays.
+ * Needs at least 4 good taps.
+ */
+export function calibrationOffset(taps: number[], clicks: number[]): number | null {
+  if (clicks.length < 2) return null;
+  const gap = clicks[1] - clicks[0];
+  const offsets: number[] = [];
+  for (const t of taps) {
+    const nearest = clicks.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a));
+    const d = t - nearest;
+    if (Math.abs(d) <= gap * 0.4) offsets.push(d);
+  }
+  return offsets.length >= 4 ? median(offsets) : null;
+}
+
 // ---------- velocity ----------
 
 /** Velocity of a normal hit, and of an accented one (Shift + pad). */

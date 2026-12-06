@@ -126,6 +126,8 @@ export interface Prefs {
   repeatRate?: number;
   /** record a scene's first layer freely (no click), inferring BPM and bars from it */
   freeLoop?: boolean;
+  /** measured lag of the player's taps behind the clicks (ms); replaces the browser's latency estimate */
+  inputOffsetMs?: number;
 }
 
 export const defaultPad = (): PadSettings => ({ gain: 1, pitch: 0, pan: 0, mode: 'oneshot', choke: null });

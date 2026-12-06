@@ -277,10 +277,33 @@ function heardBeats(): number {
   return beatsAt(engine.ctx.currentTime - inputLatency());
 }
 
-/** Seconds between a sound being scheduled and the player reacting to it. */
+/**
+ * Seconds between a sound being scheduled and the player's key press landing on it: the
+ * calibrated value when there is one, otherwise the browser's output latency estimate.
+ */
 function inputLatency(): number {
+  const cal = store.get().prefs.inputOffsetMs;
+  if (cal !== undefined) return cal / 1000;
   return engine ? engine.latencyMs() / 1000 : 0;
 }
+
+/** Calibration: play `n` clicks `gap` seconds apart (stopping the transport) and return their ctx times. */
+export async function playCalibrationClicks(n: number, gap: number): Promise<number[]> {
+  if (store.get().ui.playing) stop();
+  await startAudio();
+  const e = getEngine();
+  const t0 = e.ctx.currentTime + 0.4;
+  const times = Array.from({ length: n }, (_, i) => t0 + i * gap);
+  times.forEach((t, i) => {
+    const src = e.ctx.createBufferSource();
+    src.buffer = clicks[i % 4 === 0 ? 0 : 1];
+    src.connect(e.graph.out);
+    src.start(t);
+  });
+  return times;
+}
+
+export const audioNow = () => getEngine().ctx.currentTime;
 
 /** A hit this close before the first downbeat counts as on it (players often rush beat 1). */
 const COUNT_IN_GRACE_BEATS = 0.5;

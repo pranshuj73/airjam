@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, eventHash, inferLoop, liveGain, median, swung, tapBpm, velocityGain } from './groove';
+import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, calibrationOffset, eventHash, inferLoop, liveGain, median, swung, tapBpm, velocityGain } from './groove';
 
 describe('tempo', () => {
   it('takes the median of tap gaps', () => {
@@ -23,6 +23,18 @@ describe('tempo', () => {
     const r = inferLoop(60, []);
     expect(r.bars).toBe(8);
     expect(r.bpm).toBe(50);
+  });
+});
+
+describe('calibration', () => {
+  const clicks = Array.from({ length: 12 }, (_, i) => 1 + i * 0.6);
+  it('measures the median lag of taps behind clicks', () => {
+    const taps = clicks.slice(4).map((c, i) => c + 0.04 + (i % 2 ? 0.01 : -0.01));
+    expect(calibrationOffset(taps, clicks)).toBeCloseTo(0.04);
+  });
+  it('ignores stray taps and needs four good ones', () => {
+    expect(calibrationOffset([1.04, 1.64, 2.24], clicks)).toBeNull();
+    expect(calibrationOffset([1.04, 1.64, 2.24, 2.84, 3.1], clicks)).toBeCloseTo(0.04);
   });
 });
 

@@ -48,7 +48,7 @@ export interface UiState {
   camera: 'off' | 'loading' | 'on' | 'error';
   cameraInfo: string;
   /** the popup that owns the keyboard, if any */
-  modal: 'help' | 'chopEditor' | null;
+  modal: 'help' | 'chopEditor' | 'calibrate' | null;
   liveRecording: boolean;
   toast: string | null;
 }
