@@ -59,6 +59,18 @@ airjam is played from the keyboard, and everything else is reachable from it too
 
 **In a panel**: `j`/`k` move between its controls, `h`/`l` adjust the focused one (`H`/`L` ×10), `Enter` or `x` activates it (or starts editing a text field; `Enter`/`Esc` finishes), `g`/`G` jump to the first/last control. `Esc` hands the keyboard back to the pads. `Space` and `` ` `` keep working.
 
+Panels with their own keys (the status line lists them while the panel has the keyboard):
+
+| Panel | Keys |
+|---|---|
+| Scenes (`Space s`) | `j`/`k` cursor, `Enter` select (queue while playing), `a` add, `D` duplicate, `r` rename, `x` `x` delete, `1` `2` `4` `8` bars (empty scenes), `n` starter groove picker (`j`/`k`, `Enter`, `n` cancels), `R` resample, `e`/`E` export WAV/stems |
+| Song (`Space g`) | `j`/`k` cursor, `J`/`K` move the entry, `a` add the current scene after the cursor, `x` remove, `+`/`-` loops, `Enter` play from the cursor, `s` stop, `e` export |
+| Mix (`Space m`) | `h`/`j`/`k`/`l` move over reverb/delay × left/right grid and sidechain, `-`/`=` ±5%, `_`/`+` ±20%, `0`–`9` set 0–90%, `M` full |
+| Live (`Space l`) | `j`/`k` parameter, `h`/`l` adjust (`H`/`L` coarse), `c` camera, `f` focus, `1` one-hand, `s` swap hands, `u` GPU, `r` record performance |
+| Project (`Space o`) | fields on `j`/`k` + `h`/`l`; `n` rename, `-`/`=` BPM ±1, `_`/`+` ±10, `b` tap, `c` click, `f` free loop, `r` repeat rate, `C` calibrate, `t`/`T` tonic, `s`/`S` scale, `i` hints, `w` save, `o` open, `e` export WAV, `I` import & chop, `N` new |
+
+Long lists (scenes, song) never scroll: they show the rows around the cursor with "↑/↓ N more".
+
 The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
