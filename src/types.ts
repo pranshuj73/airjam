@@ -95,6 +95,12 @@ export interface Scene {
   redo: Layer[];
 }
 
+/** One step of the song order: a scene played `repeats` loops in a row. */
+export interface ArrangementEntry {
+  sceneId: string;
+  repeats: number;
+}
+
 /** Per-grid send levels (0..1), indexed by grid. */
 export interface Mix {
   reverb: [number, number];
@@ -114,6 +120,8 @@ export interface Project {
   /** kit id loaded on each grid (the grid's bank) */
   gridKits: [string, string];
   scenes: Scene[];
+  /** song order for arrange mode (missing/empty = no arrangement) */
+  arrangement?: ArrangementEntry[];
   samples: SampleMeta[];
   chops: Chop[];
 }
