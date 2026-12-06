@@ -39,7 +39,7 @@ export function Grid({ grid }: { grid: GridIndex }) {
   return (
     <section className={`grid-panel ${active ? 'active' : ''}`} onClick={() => updateUi({ activeGrid: grid })}>
       <header>
-        <span className="grid-name">{grid === 0 ? 'Left grid' : 'Right grid'}</span>
+        <span className="grid-name"><i className={`led ${active ? 'on' : ''}`} aria-hidden />{grid === 0 ? 'Left grid' : 'Right grid'}</span>
         <select value={kit.id} onChange={(e) => setKit(e.target.value)} aria-label="Bank">
           {project.kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
         </select>
@@ -49,18 +49,20 @@ export function Grid({ grid }: { grid: GridIndex }) {
           const key = `${grid}:${i}`;
           const sel = selected?.grid === grid && selected.pad === i;
           const empty = kit.kind === 'user' && !kit.padChops[i];
-          const hint = showHints && hints?.grid === grid && hints.kitId === kit.id && hints.pads.includes(i);
+          const suggested = showHints && hints?.grid === grid && hints.kitId === kit.id && hints.pads.includes(i);
+          const isLit = lit.includes(key);
           return (
             <button
               key={i}
-              className={`pad ${lit.includes(key) ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} ${hint ? 'hint' : ''} kind-${kit.kind}`}
+              className={`pad ${isLit ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} ${suggested ? 'suggested' : ''} kind-${kit.kind}`}
+              data-lit={isLit ? ((litBy[key] ?? 'live') === 'live' ? 'live' : 'layer') : undefined}
               onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); padDown(grid, i, e.shiftKey); }}
               onPointerUp={() => padUp(grid, i)}
               onPointerCancel={() => padUp(grid, i)}
               onDragOver={(e) => kit.kind === 'user' && e.preventDefault()}
               onDrop={(e) => onDrop(i, e)}
               tabIndex={-1}
-              style={lit.includes(key) ? layerColor(litBy[key] ?? 'live') : undefined}
+              style={isLit ? layerColor(litBy[key] ?? 'live') : undefined}
             >
               <span className="key">{GRID_LABELS[grid][i]}</span>
               <span className="label">{label}</span>
