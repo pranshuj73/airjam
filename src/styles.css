@@ -10,6 +10,8 @@
   --raised: #000;           /* controls sit on black too; their hairline is what you see */
   --line: #1d1f24;          /* hairline between surfaces */
   --line-strong: #33363e;   /* control edges, hover */
+  --grid-active: #d4d9e2;   /* edge of the grid the pad keys play */
+  --grid-active-glow: rgba(212, 217, 226, 0.35);
   --fg: #dfe2e8;            /* body text: soft white, never #fff over large areas */
   --fg-dim: #b3b8c4;
   --mut: #8b91a1;           /* labels: 6.4:1 on black (AA) */
@@ -158,7 +160,11 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .grids { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
 .grid-panel { display: flex; flex-direction: column; }
 /* the active grid: its LED is lit and its edge brightens (keyboard focus keeps the cool outline to itself) */
-.grid-panel.active { border-color: var(--line-strong); }
+.grid-panel.active {
+  /* the grid your pad keys play: a bright neutral edge, distinct from cyan keyboard focus and the amber selected pad */
+  border-color: var(--grid-active);
+  box-shadow: 0 0 0 1px var(--grid-active), 0 0 18px -4px var(--grid-active-glow);
+}
 .grid-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex: none; }
 .grid-panel header select { min-width: 0; max-width: 60%; font-size: 13px; }
 .grid-name {
