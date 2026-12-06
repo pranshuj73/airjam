@@ -1,0 +1,7 @@
+# Leader key + which-key, not a vim-style modal keyboard
+
+Every action is reachable from the keyboard and nothing on screen scrolls. The 32 pad keys take most of the keyboard, so commands need room somewhere. The choice was between a vim-style modal keyboard (Esc switches PLAY ↔ NORMAL, where the whole keyboard becomes commands) and a leader key with a which-key popup (spacemacs style). We chose the leader: the pads must never be off in play mode, and a forgotten NORMAL mode would make a performer's pads go silent mid-jam.
+
+**Space is the leader.** It is the biggest, easiest key to hit without looking, so it earns the job of opening every command. Play/stop keeps a one-key route on backquote (`` ` ``) for performing, where a two-key sequence is too slow; Space Space also plays/stops and is listed first in the which-key popup. The other direct play-mode keys (Enter record, Tab grid, arrows, `-`/`=`, Backspace, G/T/Y, N, H, B, Shift accents, F1) stay.
+
+Every action lives in one command registry (`src/commands.ts`) with its leader sequence and direct key; the which-key popup, the command palette (Space :) and the help popup render from it, so they can't drift apart. A panel can take the keyboard (Space t/p/m/s/g/l/o): its own bindings (`usePanelKeys`) or a generic j/k + h/l focus ring drive it, pads go silent, and Esc hands the keyboard back. The cost: commands are at least two keys, and Space no longer plays/stops on its own.

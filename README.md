@@ -17,37 +17,62 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 
 ## Playing
 
+airjam is played from the keyboard, and everything else is reachable from it too. **Space is the leader**: press it and a which-key popup lists the next keys (spacemacs style). Pads never turn off in play mode. Press `F1` (or `Space ?`) for every key on one screen.
+
+**Play mode (direct keys)**
+
 | Keys | Action |
 |---|---|
 | `1 2 3 4 / Q W E R / A S D F / Z X C V` | left grid pads |
 | `7 8 9 0 / U I O P / J K L ; / M , . /` | right grid pads |
-| `Tab` | switch active grid |
-| `-` / `=` | previous / next bank (kit) on the active grid |
-| `Space` | play / stop |
+| `` ` `` (backquote) | play / stop (one key, for performing) |
 | `Enter` | record a new layer (1-bar count-in when stopped) / stop recording |
-| `Backspace` | undo last layer |
-| `↑` / `↓` | previous / next bank (kit) on the active grid |
+| `Tab` | switch active grid |
+| `-` / `=`, `↑` / `↓` | previous / next bank (kit) on the active grid |
 | `←` / `→` | queue previous / next scene (launches at the end of the loop) |
-| `G` | cycle gesture focus: master → left grid → right grid → each layer |
-| `T` / `Y` | previous / next live parameter (one-hand mode) |
-| `N` | arpeggiator on/off for the active grid's melodic kit |
+| `Backspace` | undo last layer |
 | `Shift` + pad | accent: a louder hit, recorded as an accent |
-| hold `H` + pad | note repeat: the pad retriggers on the beat grid at the *Repeat* rate (1/8, 1/8T, 1/16) until released; each repeat is recorded |
-| `B` | tap tempo (tap a few times on the beat; a 2 s pause starts over) |
-| `F1` | keyboard shortcuts |
+| hold `H` + pad | note repeat at the repeat rate (1/8, 1/8T, 1/16); each repeat is recorded |
+| `B` | tap tempo |
+| `N` | arpeggiator on/off for the active grid's melodic kit |
+| `G` / `T` / `Y` | gesture focus / previous / next live parameter |
+| `F1` | keyboard help |
+
+**Leader (Space, then…)**
+
+| Keys | Action |
+|---|---|
+| `Space` | play / stop |
+| `t` `p` `m` `s` `g` `l` `o` | give a panel the keyboard: timeline, pad & kit, mix, scenes, song, live, project |
+| `c` | import & chop audio |
+| `:` | command palette (fuzzy search over every command) |
+| `?` | keyboard help |
+| `[` / `]` | queue previous / next scene |
+| `r …` | record: `r` record, `f` free loop, `c` click, `t` tap, `=`/`-` tempo, `p` repeat rate, `k` calibrate, `u`/`y` undo/redo layer |
+| `x …` | export audio: `t` track/song, `s` scene, `m` stems, `r` resample → chop |
+| `f …` | file: `s` save .airjam, `o` open, `n` new project |
+| `n …` | new: `s` scene, `d` duplicate scene, `1`–`5` starter grooves |
+| `a …` | song: `p` play from the top, `s` stop, `a` add current scene |
+| `k …` | key & harmony: `a` arp, `h` hints, `t`/`T` tonic, `s`/`S` scale, `d` sidechain depth |
+| `b …` | banks & grids: `g` switch grid, `n`/`p` next/previous bank |
+| `v …` | gestures: `f` focus, `p`/`n` previous/next parameter |
+
+**In a panel**: `j`/`k` move between its controls, `h`/`l` adjust the focused one (`H`/`L` ×10), `Enter` or `x` activates it (or starts editing a text field; `Enter`/`Esc` finishes), `g`/`G` jump to the first/last control. `Esc` hands the keyboard back to the pads. `Space` and `` ` `` keep working.
+
+The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
-- **Project key**: pick the key and scale once in the top bar. Every melodic kit plays in it, so the two grids can't clash.
-- **Hints**: after you play a chord, the chord pads that usually sound good next glow softly. Turn them off with the *Hints* box in the top bar.
+- **Project key**: pick the key and scale once in the Project panel (`Space o`, or `Space k t`/`k s` to step them). Every melodic kit plays in it, so the two grids can't clash.
+- **Hints**: after you play a chord, the chord pads that usually sound good next glow softly. Turn them off with *Hints* in the Project panel or `Space k h`.
 - **Arpeggiator**: press `N` (or pick a pattern in the kit panel) and holding a chord pad plays its notes one at a time, in time with the beat. Choose up, down, up-down or random at 1/8, 1/16 or 1/8 triplets. Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
-- **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
+- **Your own samples**: `Space c` (or Project → *Import & chop*). Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume, quantize and swing controls. Swing pushes the off-beat 16ths (on a 1/16 grid) or 8ths (on a 1/4 or 1/8 grid) late for a shuffle; it needs quantize on.
 - **Starter grooves**: Scenes → *+ Starter groove…* drops a ready-made pattern (four on the floor, boom bap, trap, lo-fi, or chords + bass) into the current scene as a new layer, using the built-in kits. Jam over it, mute it, or delete it.
 - **Mix**: per-grid reverb and delay sends (the delay is locked to the tempo). The master output runs through a limiter and a soft ceiling, so it never clips, live or in exports. New projects start with a little reverb and delay; projects saved before the mix existed keep their sends at zero.
 - **Resample**: Scenes → *Resample → chop* bounces one loop of the scene to a new sample and opens it in the chop editor.
 - **Song (arrange mode)**: line scenes up in the Song panel, each with a number of loops, then *Play song*. Each scene starts on the bar line after the previous one finishes, and playback stops at the end. Queue a scene by hand mid-song and the song jumps to that scene's next entry and carries on from there; queue one that isn't in the song and arrange mode ends.
 - **Editing hits**: in a layer's lane, click empty space to add a hit for the selected pad (Shift-click adds an accent), click a hit to delete it, drag it to move it (snapped to the layer's grid, or 1/16 with quantize off), and Shift-click a hit to toggle its accent. Accents show a white edge.
-- **Timing calibration**: click the latency readout (⏱) in the top bar and tap along to 12 clicks. The median lag of your taps replaces the browser's latency estimate when recorded hits are placed, so they land where you meant them. It is saved per browser, and *Reset* goes back to the estimate.
+- **Timing calibration**: press `Space r k` (or click ⏱ in the status line) and tap along to 12 clicks. The median lag of your taps replaces the browser's latency estimate when recorded hits are placed, so they land where you meant them. It is saved per browser, and *Reset* goes back to the estimate.
 - **Free first loop**: tick *Free* in the transport bar and record on an empty scene while stopped. There is no click or count-in: your first hit starts the loop, and pressing `Enter` on the next "one" closes it. airjam picks the bar count (1, 2, 4 or 8) and BPM whose 1/16 grid fits your hits best, leaning toward ~110 BPM, quantizes the layer to 1/16 and keeps looping from the moment you pressed `Enter`.
 
 ## Gestures

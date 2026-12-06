@@ -31,3 +31,8 @@
 - **Note repeat**: Holding H with a pad retriggers it at the repeat rate (1/8, 1/8 triplet or 1/16), locked to the transport's grid.
 - **Accent**: A hit played with Shift held. It is louder (velocity 1) and is never humanized.
 - **Sidechain**: Ducking one grid when a sidechain-trigger pad (kicks by default) is hit on the other grid, so it pumps in time with the beat. Depth is set per project.
+- **Leader**: Space. Pressing it opens the which-key popup; the keys typed after it name a command (Space Space is play/stop). Backquote is the one-key play/stop.
+- **Which-key**: The popup that lists the keys you can press next after the leader, with groups (marked +) that lead to more keys.
+- **Panel focus**: A panel owning the keyboard after Space plus its key (t, p, m, s, g, l, o). Its keys (or the generic j/k, h/l focus ring) drive it, pads are silent, and Esc hands the keyboard back to the pads.
+- **Command palette**: Space then `:`. Fuzzy search over every command in the registry, with each one's leader sequence.
+- **Status line**: The bottom bar: the mode (PLAY, LEADER, a panel's name, PALETTE), the keys you can press now, transport, tempo, key, position, scene and messages.
