@@ -1,6 +1,7 @@
 // Default kits and per-kit pad content (labels + buffers).
 import { sliceChop } from './audio/chops';
 import { drumPadChokes, drumPadNames, drumPadSidechain, instrumentOctave, instrumentSustain, renderDrumKit, renderInstrumentPads } from './audio/synth';
+import { guitarVoicing, isGuitar } from './audio/guitar';
 import { chordSet, noteSet } from './theory';
 import type { Chop, DrumKit, DrumKitId, InstrumentId, Kit, MelodicKit, PadSettings, ProjectKey, UserKit } from './types';
 import { defaultPad } from './types';
@@ -43,8 +44,11 @@ export function defaultKits(): Kit[] {
 /** What each pad of a melodic kit plays, in the project key. */
 export function melodicContent(kit: MelodicKit, key: ProjectKey): { label: string; notes: number[] }[] {
   if (kit.mode === 'chord') {
+    const chords = chordSet(key.tonic, key.scale);
+    // guitars play six-string shapes rather than the keyboard voicing
+    if (isGuitar(kit.instrument)) return chords.map((c) => ({ label: c.label, notes: guitarVoicing(c.symbol) }));
     const shift = kit.instrument === 'bass' ? -12 : 0;
-    return chordSet(key.tonic, key.scale).map((c) => ({ label: c.label, notes: c.midi.map((m) => m + shift) }));
+    return chords.map((c) => ({ label: c.label, notes: c.midi.map((m) => m + shift) }));
   }
   return noteSet(key.tonic, key.scale, instrumentOctave(kit.instrument)).map((n) => ({ label: n.label, notes: [n.midi] }));
 }

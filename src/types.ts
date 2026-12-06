@@ -13,7 +13,7 @@ export interface PadSettings {
   sidechain?: boolean;
 }
 
-export type InstrumentId = 'keys' | 'pad' | 'strings' | 'organ' | 'lead' | 'supersaw' | 'bass' | 'pluck' | 'guitar';
+export type InstrumentId = 'keys' | 'pad' | 'strings' | 'organ' | 'lead' | 'supersaw' | 'bass' | 'pluck' | 'guitar' | 'guitar-crunch' | 'guitar-lead';
 export type DrumKitId = 'synth-808' | 'synth-acoustic';
 export type MelodicMode = 'chord' | 'note';
 

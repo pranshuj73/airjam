@@ -2,6 +2,7 @@
 // v1 ships self-synthesized kits (CC0 by construction). Sample-based CC0 kits
 // from docs/research/cc0-sample-sources.md can be added as further kit sources.
 import type { DrumKitId, InstrumentId } from '../types';
+import { buildGuitar, GUITAR_TONE, type GuitarRenderOpts } from './guitar';
 
 const SR = 44100;
 
@@ -129,6 +130,7 @@ export function renderDrumKit(id: DrumKitId): Promise<AudioBuffer[]> {
 // ---------- melodic instruments ----------
 
 const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+const midiOf = (f: number) => 69 + 12 * Math.log2(f / 440);
 
 /**
  * How a pad behaves while its key is held (see docs/research/sustain-and-release.md):
@@ -180,34 +182,6 @@ function vibrato(ctx: BaseAudioContext, targets: OscillatorNode[], rate: number,
   lfo.start(0); lfo.stop(len);
 }
 
-
-/** Karplus-Strong plucked string, computed sample by sample (allpass-tuned so high notes stay in tune). */
-function pluckedString(ctx: BaseAudioContext, f: number, len: number, decay = 0.996, bright = 0.6): AudioBuffer {
-  const sr = ctx.sampleRate, n = Math.ceil(len * sr);
-  const b = ctx.createBuffer(1, n, sr), y = b.getChannelData(0);
-  const period = sr / f - 0.5; // averaging filter adds half a sample
-  const N = Math.floor(period - 0.1), frac = period - N;
-  const C = (1 - frac) / (1 + frac); // first-order allpass for the fractional delay
-  const line = new Float32Array(N);
-  let lp = 0;
-  for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; lp += bright * (r - lp); line[i] = lp; } // pick: filtered noise burst
-  let idx = 0, prev = 0, apX = 0, apY = 0;
-  for (let i = 0; i < n; i++) {
-    const cur = line[idx];
-    const avg = decay * 0.5 * (cur + prev); prev = cur;
-    const ap = C * avg + apX - C * apY; apX = avg; apY = ap;
-    line[idx] = ap; y[i] = cur;
-    idx = idx + 1 === N ? 0 : idx + 1;
-  }
-  return b;
-}
-
-/** Soft-clip overdrive curve. */
-function driveCurve(k: number) {
-  const c = new Float32Array(1024);
-  for (let i = 0; i < c.length; i++) { const x = (i / (c.length - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); }
-  return c;
-}
 
 const INSTRUMENTS: Record<InstrumentId, InstrumentSpec> = {
   keys: {
@@ -287,19 +261,18 @@ const INSTRUMENTS: Record<InstrumentId, InstrumentSpec> = {
       lp.connect(env(ctx, 1, 0.002, len - 0.1)).connect(out);
     },
   },
+  // guitars: strummed Karplus-Strong strings through one amp per pad (see guitar.ts)
   guitar: {
-    name: 'Electric guitar', octave: 2, seconds: 3, level: 0.35, sustain: 'decay', release: 0.12,
-    voice: (ctx, f, out, len) => {
-      // plucked string → overdrive → cab (band-limited, slight mid hump)
-      const src = ctx.createBufferSource(); src.buffer = pluckedString(ctx, f, len, f > 400 ? 0.994 : 0.997);
-      const pre = ctx.createGain(); pre.gain.value = 2.5;
-      const ws = ctx.createWaveShaper(); ws.curve = driveCurve(4); ws.oversample = '4x';
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
-      const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.Q.value = 0.8; mid.gain.value = 4;
-      const cab = lowpass(ctx, 4200, 0.9);
-      src.connect(pre).connect(ws).connect(hp).connect(mid).connect(cab).connect(out);
-      src.start(0);
-    },
+    name: 'Electric guitar (clean)', octave: 2, seconds: 3, level: 0.45, sustain: 'decay', release: 0.12,
+    voice: (ctx, f, out, len) => buildGuitar(ctx, [midiOf(f)], 'clean', out, len),
+  },
+  'guitar-crunch': {
+    name: 'Electric guitar (crunch)', octave: 2, seconds: 3, level: 0.4, sustain: 'decay', release: 0.1,
+    voice: (ctx, f, out, len) => buildGuitar(ctx, [midiOf(f)], 'crunch', out, len),
+  },
+  'guitar-lead': {
+    name: 'Electric guitar (lead)', octave: 3, seconds: 4, level: 0.35, sustain: 'decay', release: 0.15,
+    voice: (ctx, f, out, len) => buildGuitar(ctx, [midiOf(f)], 'lead', out, len),
   },
 };
 
@@ -324,12 +297,20 @@ function bakeLoop(buf: AudioBuffer, [ls, le]: [number, number]) {
 }
 
 /** Render one buffer per pad; each pad is a list of MIDI notes (a chord or one note). */
-export function renderInstrumentPads(id: InstrumentId, pads: number[][]): Promise<AudioBuffer[]> {
+export function renderInstrumentPads(id: InstrumentId, pads: number[][], opts: GuitarRenderOpts = {}): Promise<AudioBuffer[]> {
   const spec = INSTRUMENTS[id];
+  const guitarTone = GUITAR_TONE[id];
   return Promise.all(pads.map(async (notes) => {
     const buf = await render(spec.seconds, (ctx) => {
-      const out = ctx.createGain(); out.gain.value = spec.level / Math.sqrt(Math.max(1, notes.length));
+      const out = ctx.createGain();
       out.connect(ctx.destination);
+      if (guitarTone) {
+        // a guitar strums the whole chord into one amp (it normalises the strings itself)
+        out.gain.value = spec.level;
+        buildGuitar(ctx, notes, guitarTone, out, spec.seconds, opts);
+        return;
+      }
+      out.gain.value = spec.level / Math.sqrt(Math.max(1, notes.length));
       for (const m of notes) spec.voice(ctx, hz(m), out, spec.seconds);
     });
     if (spec.loop) bakeLoop(buf, spec.loop);
