@@ -16,7 +16,7 @@ export function Timeline() {
   const bars = Array.from({ length: scene.bars }, (_, i) => pct(i * 4));
 
   return (
-    <section className="panel timeline">
+    <section className="panel timeline" data-panel="timeline">
       <header className="tl-head">
         <h2>Layers · {scene.name}</h2>
         <span className="row inline">

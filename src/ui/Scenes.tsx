@@ -31,7 +31,7 @@ export function Scenes() {
   const run = (f: () => Promise<void>, label: string) => { toast(`Rendering ${label}…`); f().catch((e) => toast(`Export failed: ${e.message}`)); };
 
   return (
-    <section className="panel scenes">
+    <section className="panel scenes" data-panel="scenes">
       <h2>Scenes</h2>
       <div className="scene-list">
         {project.scenes.map((sc) => (

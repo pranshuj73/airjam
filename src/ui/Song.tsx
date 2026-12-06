@@ -14,7 +14,7 @@ export function Song() {
   const length = (songBeats(project) * 60) / project.bpm;
 
   return (
-    <section className="panel song">
+    <section className="panel song" data-panel="song">
       <h2>Song {arr.length > 0 && <small className="hint">{fmt(length)}</small>}</h2>
       {arr.length === 0 && <p className="hint">Line up scenes into a song. Each plays for its number of loops, then the next one starts on the bar line.</p>}
       <ol className="song-list">

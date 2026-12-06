@@ -44,7 +44,7 @@ export function Inspector() {
     });
 
   return (
-    <section className="panel inspector">
+    <section className="panel inspector" data-panel="pad">
       <h2>Kit · {grid === 0 ? 'left' : 'right'} grid</h2>
       <label>Name <input value={kit.name} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, name: e.target.value }))} /></label>
 

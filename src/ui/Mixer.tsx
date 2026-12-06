@@ -12,7 +12,7 @@ const ROWS: { kind: keyof Mix; label: string; title: string }[] = [
 export function Mixer() {
   const mix = useStore((s) => projectMix(s.project));
   return (
-    <section className="panel mixer">
+    <section className="panel mixer" data-panel="mix">
       <h2>Mix</h2>
       <div className="mixer-grid">
         <span />

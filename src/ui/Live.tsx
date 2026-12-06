@@ -60,7 +60,7 @@ export function Live() {
   };
 
   return (
-    <section className="panel live">
+    <section className="panel live" data-panel="live">
       <h2>Live controls</h2>
       <div className="cam">
         <video ref={video} playsInline muted className={ui.camera === 'on' ? '' : 'hidden'} />

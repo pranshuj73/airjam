@@ -204,3 +204,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .which-key li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .which-key li kbd { min-width: 22px; text-align: center; }
 .which-key li.group span { color: var(--acc); }
+
+/* panel focus (keyboard): the panel that owns the keys, and its current control */
+[data-panel][data-kb-active] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+[data-kb-focus] { outline: 2px solid var(--acc-2); outline-offset: 2px; }
