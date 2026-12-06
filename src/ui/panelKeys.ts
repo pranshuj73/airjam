@@ -19,13 +19,23 @@
 //   Esc (back to PLAY), F1 (help). Pad keys are silent in panel mode unless bound here.
 // - `group`/`label` feed the which-key strip in the status line and the help popup.
 //
+// Popups own keys the same way: call usePanelKeys('chopEditor' | 'calibrate' | 'help', …) in the
+// popup and put data-panel="<ModalId>" on its dialog root. While the popup is open its bindings
+// (then the generic ring) get every key except Esc (close) and Space (leader; not in calibrate).
+// Show them inside the popup with <KeyStrip owner="…" /> (the status line sits under the scrim).
+//
 // The generic focus ring makes any panel usable before it has its own bindings: the panel's
 // root carries data-panel="<PanelId>", and j/k (↓/↑) move between its controls (buttons,
 // inputs, selects, [data-focusable]), h/l (←/→) adjust the focused one (slider step, select
 // option, number, checkbox), H/L adjust ×10, Enter or x activates it (click, toggle, edit a
 // text field), g/G jump to the first/last control.
 import { useEffect, useRef } from 'react';
-import { store, type PanelId } from '../store';
+import { store, type PanelId, type UiState } from '../store';
+
+/** A popup that can own the keyboard. */
+export type ModalId = NonNullable<UiState['modal']>;
+/** Anything that can own the keyboard: a panel or a popup. */
+export type KeyOwner = PanelId | ModalId;
 
 export interface Binding {
   key: string;
@@ -33,12 +43,14 @@ export interface Binding {
   group?: string;
   run(): void;
   repeat?: boolean;
+  /** handled but not listed in key strips (e.g. 32 pad keys that all do the same thing) */
+  hidden?: boolean;
 }
 
-const providers = new Map<PanelId, () => Binding[]>();
+const providers = new Map<KeyOwner, () => Binding[]>();
 
 /** Register the keys a panel handles while it owns the keyboard. */
-export function usePanelKeys(panel: PanelId, bindings: () => Binding[]) {
+export function usePanelKeys(panel: KeyOwner, bindings: () => Binding[]) {
   const ref = useRef(bindings);
   ref.current = bindings;
   useEffect(() => {
@@ -58,12 +70,12 @@ export function matchKey(e: Pick<KeyboardEvent, 'key' | 'shiftKey'>, key: string
 
 // ---------- the generic focus ring ----------
 
-const cursor = new Map<PanelId, number>();
+const cursor = new Map<KeyOwner, number>();
 const FOCUSABLE = 'button, input:not([type="file"]):not([type="hidden"]), select, [data-focusable]';
 
-const panelRoot = (panel: PanelId) => document.querySelector<HTMLElement>(`[data-panel="${panel}"]`);
+const panelRoot = (panel: KeyOwner) => document.querySelector<HTMLElement>(`[data-panel="${panel}"]`);
 
-function controls(panel: PanelId): HTMLElement[] {
+function controls(panel: KeyOwner): HTMLElement[] {
   const root = panelRoot(panel);
   if (!root) return [];
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
@@ -71,14 +83,14 @@ function controls(panel: PanelId): HTMLElement[] {
   );
 }
 
-function current(panel: PanelId): HTMLElement | null {
+function current(panel: KeyOwner): HTMLElement | null {
   const list = controls(panel);
   if (!list.length) return null;
   const i = Math.min(cursor.get(panel) ?? 0, list.length - 1);
   return list[i];
 }
 
-function move(panel: PanelId, to: number | ((i: number, n: number) => number)) {
+function move(panel: KeyOwner, to: number | ((i: number, n: number) => number)) {
   const n = controls(panel).length;
   if (!n) return;
   const i = Math.min(cursor.get(panel) ?? 0, n - 1);
@@ -94,7 +106,7 @@ function setValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function adjust(panel: PanelId, dir: 1 | -1, big: boolean) {
+function adjust(panel: KeyOwner, dir: 1 | -1, big: boolean) {
   const el = current(panel);
   if (!el) return;
   if (el instanceof HTMLSelectElement) {
@@ -113,7 +125,7 @@ function adjust(panel: PanelId, dir: 1 | -1, big: boolean) {
   }
 }
 
-function activate(panel: PanelId) {
+function activate(panel: KeyOwner) {
   const el = current(panel);
   if (!el) return;
   if (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(el.type)) {
@@ -126,7 +138,7 @@ function activate(panel: PanelId) {
   markFocus();
 }
 
-const GENERIC = (panel: PanelId): Binding[] => [
+const GENERIC = (panel: KeyOwner): Binding[] => [
   { key: 'j', label: 'next control', group: 'focus', run: () => move(panel, (i) => i + 1), repeat: true },
   { key: 'ArrowDown', label: 'next control', group: 'focus', run: () => move(panel, (i) => i + 1), repeat: true },
   { key: 'k', label: 'previous control', group: 'focus', run: () => move(panel, (i) => i - 1), repeat: true },
@@ -147,15 +159,15 @@ const GENERIC = (panel: PanelId): Binding[] => [
 export const GENERIC_HINT = 'j/k move · h/l adjust · ⏎ activate';
 
 /** The panel's own bindings, then the generic focus ring. */
-export function panelBindings(panel: PanelId): Binding[] {
+export function panelBindings(panel: KeyOwner): Binding[] {
   return [...(providers.get(panel)?.() ?? []), ...GENERIC(panel)];
 }
 
 /** The panel's own bindings only (for the status-line strip). */
-export const ownBindings = (panel: PanelId): Binding[] => providers.get(panel)?.() ?? [];
+export const ownBindings = (panel: KeyOwner): Binding[] => providers.get(panel)?.() ?? [];
 
 /** Handle a keydown for the panel that owns the keyboard. True when the key was used. */
-export function handlePanelKey(panel: PanelId, e: KeyboardEvent): boolean {
+export function handlePanelKey(panel: KeyOwner, e: KeyboardEvent): boolean {
   const b = panelBindings(panel).find((x) => matchKey(e, x.key));
   if (!b) return false;
   if (!e.repeat || b.repeat) b.run();
@@ -168,9 +180,12 @@ export function markFocus() {
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => {
     for (const el of document.querySelectorAll('[data-kb-focus]')) el.removeAttribute('data-kb-focus');
-    const { kb } = store.get().ui;
-    // the panel that owns (or will get back) the keyboard gets the focus outline
-    for (const el of document.querySelectorAll<HTMLElement>('[data-panel]')) el.toggleAttribute('data-kb-active', el.dataset.panel === kb.panel && kb.mode !== 'play');
+    const { kb, modal } = store.get().ui;
+    // the panel that owns (or will get back) the keyboard gets the focus outline; an open popup owns it outright
+    for (const el of document.querySelectorAll<HTMLElement>('[data-panel]')) {
+      el.toggleAttribute('data-kb-active', modal ? el.dataset.panel === modal : el.dataset.panel === kb.panel && kb.mode !== 'play');
+    }
+    if (modal) { current(modal)?.setAttribute('data-kb-focus', ''); return; }
     if (kb.mode !== 'panel' || !kb.panel) return;
     current(kb.panel)?.setAttribute('data-kb-focus', '');
   });
