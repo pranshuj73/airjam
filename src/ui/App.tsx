@@ -8,6 +8,7 @@ import { Live } from './Live';
 import { Mixer } from './Mixer';
 import { Scenes } from './Scenes';
 import { Song } from './Song';
+import { Vocals } from './Vocals';
 import { Timeline } from './Timeline';
 import { ProjectPanel } from './ProjectPanel';
 import { StatusLine } from './StatusLine';
@@ -17,7 +18,7 @@ import { HelpModal } from './Help';
 import { Palette } from './Palette';
 
 const SIDE: Record<Exclude<PanelId, 'timeline'>, () => React.JSX.Element> = {
-  pad: Inspector, mix: Mixer, scenes: Scenes, song: Song, live: Live, project: ProjectPanel,
+  pad: Inspector, mix: Mixer, scenes: Scenes, song: Song, live: Live, vocals: Vocals, project: ProjectPanel,
 };
 
 /** The side column: one panel at a time (all stay mounted so the camera keeps running). */

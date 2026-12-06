@@ -12,6 +12,7 @@ import { GROOVES, insertGroove } from './grooves';
 import { projectKey, TONICS } from './harmony';
 import { uid } from './kits';
 import { resampleScene } from './resample';
+import { closeMic, learnRoomTone, openMic, recordLayerTake, stopLayerTake, toggleSampleTake, vocalState } from './vocals';
 import {
   currentScene, newProject, newScene, type PanelId, SIDE_PANELS, store, toast, updatePrefs, updateProject, updateUi,
 } from './store';
@@ -36,9 +37,9 @@ export const LEADER_GROUPS: Record<string, string> = {
 };
 
 export const PANEL_TITLES: Record<PanelId, string> = {
-  timeline: 'Timeline', pad: 'Pad & kit', mix: 'Mix', scenes: 'Scenes', song: 'Song', live: 'Live', project: 'Project',
+  timeline: 'Timeline', pad: 'Pad & kit', mix: 'Mix', scenes: 'Scenes', song: 'Song', live: 'Live', vocals: 'Vocals', project: 'Project',
 };
-export const PANEL_LEADER: Record<PanelId, string> = { timeline: 't', pad: 'p', mix: 'm', scenes: 's', song: 'g', live: 'l', project: 'o' };
+export const PANEL_LEADER: Record<PanelId, string> = { timeline: 't', pad: 'p', mix: 'm', scenes: 's', song: 'g', live: 'l', vocals: 'i', project: 'o' };
 
 /** Give a panel the keyboard (and show it, for a side panel). */
 export function focusPanel(panel: PanelId) {
@@ -92,8 +93,8 @@ export function addScene() {
   else launchScene(sc.id);
 }
 
-export function duplicateScene() {
-  const scene = currentScene();
+export function duplicateScene(id?: string) {
+  const scene = (id && store.get().project.scenes.find((s) => s.id === id)) || currentScene();
   const sc = { ...scene, id: uid(), name: `${scene.name} copy`, layers: scene.layers.map((l) => ({ ...l, id: uid() })), redo: [] };
   updateProject((p) => ({ ...p, scenes: [...p.scenes, sc] }));
 }
@@ -146,8 +147,13 @@ export const COMMANDS: Command[] = [
   { id: 'calibrate', title: 'Calibrate timing', group: 'record', leader: 'rk', run: () => updateUi({ modal: 'calibrate' }) },
   { id: 'undo', title: 'Undo last layer', group: 'record', leader: 'ru', key: 'Backspace', run: undoLayer },
   { id: 'redo', title: 'Redo layer', group: 'record', leader: 'ry', run: redoLayer },
+  // vocals
+  { id: 'vocal.layer', title: 'Record a vocal layer / stop', group: 'record', leader: 'rv', run: () => void (vocalState().layerRec ? stopLayerTake() : recordLayerTake()) },
+  { id: 'vocal.sample', title: 'Record a vocal take to chop / stop', group: 'record', leader: 'rs', run: () => void toggleSampleTake() },
+  { id: 'vocal.mic', title: 'Mic on/off', group: 'record', leader: 'rm', run: () => void (vocalState().status === 'open' ? closeMic() : openMic()) },
+  { id: 'vocal.room', title: 'Learn room tone (2 s of silence)', group: 'record', leader: 'rn', run: () => void learnRoomTone() },
   // panels
-  ...(['timeline', 'pad', 'mix', 'scenes', 'song', 'live', 'project'] as PanelId[]).map(panelCmd),
+  ...(['timeline', 'pad', 'mix', 'scenes', 'song', 'live', 'vocals', 'project'] as PanelId[]).map(panelCmd),
   { id: 'chop', title: 'Import & chop audio', group: 'panels', leader: 'c', run: () => updateUi({ modal: 'chopEditor', kb: { mode: 'play', seq: '', panel: null } }) },
   { id: 'palette', title: 'Command palette', group: 'panels', leader: ':', run: () => updateUi((u) => ({ kb: { mode: 'palette', seq: '', panel: u.kb.panel } })) },
   { id: 'help', title: 'Keyboard help', group: 'panels', leader: '?', key: 'F1', run: () => updateUi({ modal: 'help' }) },
@@ -155,7 +161,7 @@ export const COMMANDS: Command[] = [
   { id: 'scene.next', title: 'Queue next scene', group: 'scenes', leader: ']', key: '→', run: () => queueScene(1) },
   { id: 'scene.prev', title: 'Queue previous scene', group: 'scenes', leader: '[', key: '←', run: () => queueScene(-1) },
   { id: 'scene.new', title: 'New scene', group: 'new', leader: 'ns', run: addScene },
-  { id: 'scene.dup', title: 'Duplicate scene', group: 'new', leader: 'nd', run: duplicateScene },
+  { id: 'scene.dup', title: 'Duplicate scene', group: 'new', leader: 'nd', run: () => duplicateScene() },
   ...GROOVES.map((g, i): Command => ({
     id: `groove.${g.id}`, title: `Starter groove: ${g.name}`, group: 'new', leader: `n${i + 1}`, run: () => insertGroove(g.id),
   })),

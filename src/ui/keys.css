@@ -1,0 +1,8 @@
+/* Keyboard cursor and selection states for the timeline and pad panels (K1). Colours are tokens only. */
+.tl-cursor {
+  position: absolute; top: 0; bottom: 0; pointer-events: none;
+  border-left: 2px solid var(--focus-control);
+  background: color-mix(in srgb, var(--focus-control) 18%, transparent);
+  opacity: 0.35;
+}
+[data-panel="timeline"][data-kb-active] .tl-cursor { opacity: 1; }

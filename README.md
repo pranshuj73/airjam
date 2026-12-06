@@ -59,6 +59,22 @@ airjam is played from the keyboard, and everything else is reachable from it too
 
 **In a panel**: `j`/`k` move between its controls, `h`/`l` adjust the focused one (`H`/`L` ×10), `Enter` or `x` activates it (or starts editing a text field; `Enter`/`Esc` finishes), `g`/`G` jump to the first/last control. `Esc` hands the keyboard back to the pads. `Space` and `` ` `` keep working.
 
+**Timeline** (`Space t`): a cursor sits on the selected layer's grid. `j`/`k` pick the layer, `h`/`l` move a step (the layer's quantize grid, 1/16 when off), `w`/`b` jump a beat, `0`/`$` go to the start/end. `a` adds a hit for the selected pad at the cursor (`A` an accent), `x` deletes the hit under it, `.` toggles its accent, `H`/`L` move it a step, `y`/`p` copy a layer's hits and paste them into another. `m` mute, `s` solo, `q` cycles quantize (1/16 → 1/8 → 1/4 → off), `[`/`]` swing, `-`/`+` volume, `d d` deletes the layer, `u`/`U` undo/redo the last layer.
+
+**Pad & kit** (`Space p`): `h`/`j`/`k`/`l` (or arrows) move the selected pad around its 4x4, `g` jumps to the other grid, `'` then a pad key picks that pad and plays it, `Enter` plays the selected pad (never recorded). On the pad: `-`/`+` gain, `[`/`]` pitch, `<`/`>` pan, `o` one-shot/hold, `c` choke group, `s` sidechain trigger. On the kit: `i` instrument, `M` chord/note mode, `n` arp on/off, `P` arp pattern, `R` arp rate, `J`/`K` previous/next bank.
+
+Panels with their own keys (the status line lists them while the panel has the keyboard):
+
+| Panel | Keys |
+|---|---|
+| Scenes (`Space s`) | `j`/`k` cursor, `Enter` select (queue while playing), `a` add, `D` duplicate, `r` rename, `x` `x` delete, `1` `2` `4` `8` bars (empty scenes), `n` starter groove picker (`j`/`k`, `Enter`, `n` cancels), `R` resample, `e`/`E` export WAV/stems |
+| Song (`Space g`) | `j`/`k` cursor, `J`/`K` move the entry, `a` add the current scene after the cursor, `x` remove, `+`/`-` loops, `Enter` play from the cursor, `s` stop, `e` export |
+| Mix (`Space m`) | `h`/`j`/`k`/`l` move over reverb/delay × left/right grid and sidechain, `-`/`=` ±5%, `_`/`+` ±20%, `0`–`9` set 0–90%, `M` full |
+| Live (`Space l`) | `j`/`k` parameter, `h`/`l` adjust (`H`/`L` coarse), `c` camera, `f` focus, `1` one-hand, `s` swap hands, `u` GPU, `r` record performance |
+| Project (`Space o`) | fields on `j`/`k` + `h`/`l`; `n` rename, `-`/`=` BPM ±1, `_`/`+` ±10, `b` tap, `c` click, `f` free loop, `r` repeat rate, `C` calibrate, `t`/`T` tonic, `s`/`S` scale, `i` hints, `w` save, `o` open, `e` export WAV, `I` import & chop, `N` new |
+
+Long lists (scenes, song) never scroll: they show the rows around the cursor with "↑/↓ N more".
+
 The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
@@ -69,6 +85,11 @@ The screen never scrolls: the grids and timeline sit on the left, one side panel
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume, quantize and swing controls. Swing pushes the off-beat 16ths (on a 1/16 grid) or 8ths (on a 1/4 or 1/8 grid) late for a shuffle; it needs quantize on.
 - **Starter grooves**: Scenes → *+ Starter groove…* drops a ready-made pattern (four on the floor, boom bap, trap, lo-fi, or chords + bass) into the current scene as a new layer, using the built-in kits. Jam over it, mute it, or delete it.
 - **Mix**: per-grid reverb and delay sends (the delay is locked to the tempo). The master output runs through a limiter and a soft ceiling, so it never clips, live or in exports. New projects start with a little reverb and delay; projects saved before the mix existed keep their sends at zero.
+- **Vocals** (Vocals panel, `Space i`; use headphones. `Space r v` records a vocal layer, `Space r s` a take to chop, `Space r m` mic on/off, `Space r n` learns room tone):
+  - *Turn mic on*, pick the input, and choose **Clean**: off, browser (its call-style suppression), light (RNNoise, removes fan/hum/room noise and keeps the voice natural) or strong (RNNoise plus a gate between phrases). RNNoise needs the audio device at 48 kHz; otherwise the browser's suppression is used and the panel says so. *Learn room tone* (stay quiet for 2 seconds) sets where the strong gate opens.
+  - **Take → chop**: sing freely, stop, and the cleaned, trimmed take opens in the chop editor as a new sample.
+  - **New vocal layer**: records a looping vocal into the current scene. If stopped, the transport starts and the first bar counts in. Recording punches in on the next bar line and keeps one take per loop pass until you press *Stop takes* (an unfinished pass is dropped). Pick the take that plays from the layer's list, chop one, or delete the bad ones. *More takes* records again from the same spot. Takes are lined up using your timing calibration plus the mic's latency.
+  - Vocals run through their own channel (high-pass, compressor, reverb and delay sends) and are in exports, stems and resamples. A take is tied to its tempo: changing the BPM afterwards doesn't stretch it.
 - **Resample**: Scenes → *Resample → chop* bounces one loop of the scene to a new sample and opens it in the chop editor.
 - **Song (arrange mode)**: line scenes up in the Song panel, each with a number of loops, then *Play song*. Each scene starts on the bar line after the previous one finishes, and playback stops at the end. Queue a scene by hand mid-song and the song jumps to that scene's next entry and carries on from there; queue one that isn't in the song and arrange mode ends.
 - **Editing hits**: in a layer's lane, click empty space to add a hit for the selected pad (Shift-click adds an accent), click a hit to delete it, drag it to move it (snapped to the layer's grid, or 1/16 with quantize off), and Shift-click a hit to toggle its accent. Accents show a white edge.
@@ -125,3 +146,4 @@ spikes/             throwaway latency and hand-tracking test pages (./serve.sh)
 
 - Built-in kits are synthesized. The CC0 sample sets from [the sample research](docs/research/cc0-sample-sources.md) (VCSL, Virtuosity Drums, Karoryfer…) are not bundled yet. Check each license before adding them.
 - Hand-tracking thresholds (150ms finger hold, fist/open-palm ratios `CLOSED_RATIO` / `OPEN_RATIO`) are untested on real hardware. See [#11](https://github.com/pranshuj73/airjam/issues/11).
+- Vocal recording is untested with a real mic: take alignment (output/calibrated latency + reported mic latency + RNNoise delay) and the strong-clean gate settings need checking by ear.

@@ -23,6 +23,7 @@
   --acc-2: #ffb547;
   --rec: #ff3b55;
   --play: #3df08f;
+  --meter-ok: #3df08f;     /* input meter: green, warm, hot */
   /* kit kinds: a small LED on each pad */
   --drums: #ff8a5c;
   --melodic: #9a8cff;
@@ -241,14 +242,6 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .pad-settings label { display: grid; grid-template-columns: 90px 1fr 60px; }
 .pad-settings label select { grid-column: 2 / 4; }
 
-.scene-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.scene { display: flex; flex-direction: column; align-items: flex-start; min-width: 92px; }
-.scene small { color: var(--mut); font-size: 11px; }
-.scene.current { border-color: var(--acc); color: var(--acc); }
-.scene.queued { border-color: var(--acc-2); animation: blink 0.6s steps(2) infinite; }
-.scene.add { justify-content: center; align-items: center; color: var(--mut); }
-@keyframes blink { 50% { border-color: var(--line); } }
-.scene-tools input { width: 120px; }
 .song-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .song-list li { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; }
 .song-list li.current { border-color: var(--acc); }
@@ -397,10 +390,46 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .help-cols .keys dd { font-size: 12px; }
 .help-cols kbd { font-size: 11px; }
 
+/* vocals */
+.vocals { display: flex; flex-direction: column; gap: 8px; }
+.vocals h2 { margin: 0; }
+.vocal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vocal-row select { min-width: 0; flex: 1; }
+.vocal-row .hint { margin: 0; }
+.hint.warn { color: var(--acc-2); }
+.vmeter { position: relative; height: 6px; border-radius: 1px; background: var(--wave-bg); border: 1px solid var(--line-strong); overflow: hidden; }
+.vmeter-bar { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--meter-ok); box-shadow: 0 0 8px var(--meter-ok); }
+.vmeter-bar[data-level="warm"] { background: var(--acc-2); }
+.vmeter-bar[data-level="hot"] { background: var(--rec); }
+.vmeter-clip { position: absolute; right: 4px; top: -4px; font: 700 10px var(--font-display); letter-spacing: 0.8px; color: var(--rec); }
+.vocal-takes { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vocal-takes li { display: flex; align-items: center; gap: 6px; }
+.vocal-takes li.current { color: var(--acc); }
+
 /* reduced motion: no pulses or blinks; states stay readable as static light */
 @media (prefers-reduced-motion: reduce) {
   .pad.suggested::after { animation: none; opacity: 0.8; }
-  .led.rec.blink, .scene.queued { animation: none; }
+  .led.rec.blink { animation: none; }
   .pad, button { transition-property: background-color, color, border-color, box-shadow; }
   .pad:active, button:active:not(:disabled) { transform: none; }
 }
+
+/* ---------- OLED pass over the phase-2 panels (lists.css / keys.css / Vocals) ---------- */
+/* status-line key strip: always one line; a long strip fades out at the right edge instead of clipping a word */
+.sl-keys > * { flex: none; }
+.sl-row > .sl-keys { flex: 1; }
+.sl-keys { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+/* list rows read like a hardware menu: the current item lit cool, queued warm */
+.kb-row small { font-family: var(--font-display); font-size: 10.5px; letter-spacing: 0.4px; }
+.kb-row.current { color: var(--acc); }
+.kb-row.queued { color: var(--acc-2); }
+.kb-more { font-family: var(--font-display); letter-spacing: 0.6px; }
+/* timeline keyboard cursor: a cool column of light */
+.tl-cursor { box-shadow: 0 0 10px -2px var(--focus-control); }
+/* vocals */
+.vocals .vocal-row button.on { color: var(--acc); }
+.vocal-layer { border-top: 1px solid var(--line); padding-top: 6px; }
+.vocal-takes li { font: 12px var(--font-display); color: var(--fg-dim); }
+.vocal-takes li.current { color: var(--acc); }
+/* vocal sends: label + fader pairs, one per row (the mixer grid has three columns) */
+.mixer-grid.vocal-sends { grid-template-columns: 70px minmax(0, 1fr); }
