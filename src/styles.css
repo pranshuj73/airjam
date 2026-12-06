@@ -18,6 +18,7 @@
   --acc: #5cc8ff;
   --acc-2: #f5b942;
   --rec: #ff5470;
+  --meter-ok: #4ade80;
   /* kit kinds */
   --drums: #ff8a5c;
   --melodic: #8b7bff;
@@ -285,3 +286,19 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .help-cols .keys dt { display: inline-flex; gap: 2px; }
 .help-cols .keys dd { font-size: 12px; }
 .help-cols kbd { font-size: 11px; }
+
+/* vocals */
+.vocals { display: flex; flex-direction: column; gap: 8px; }
+.vocals h2 { margin: 0; }
+.vocal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vocal-row select { min-width: 0; flex: 1; }
+.vocal-row .hint { margin: 0; }
+.hint.warn { color: var(--acc-2); }
+.vmeter { position: relative; height: 8px; border-radius: 4px; background: var(--wave-bg); overflow: hidden; }
+.vmeter-bar { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--meter-ok); }
+.vmeter-bar[data-level="warm"] { background: var(--acc-2); }
+.vmeter-bar[data-level="hot"] { background: var(--rec); }
+.vmeter-clip { position: absolute; right: 4px; top: -3px; font-size: 10px; font-weight: 700; color: var(--rec); }
+.vocal-takes { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vocal-takes li { display: flex; align-items: center; gap: 6px; }
+.vocal-takes li.current { color: var(--acc); }

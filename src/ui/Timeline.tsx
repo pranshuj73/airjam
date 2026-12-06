@@ -1,6 +1,7 @@
 // Layer timeline under the grids: one lane per layer, hits drawn across the loop, shared playhead.
 import { loopBeats, quantizedTime, patchLayer, redoLayer, removeLayer, setFocus, undoLayer } from '../controller';
 import { currentScene, store, toast, useStore } from '../store';
+import { AudioLane } from './AudioLane';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
 import { color as tokenColor, shadeTokens } from './palette';
@@ -86,7 +87,9 @@ export function Timeline() {
               </div>
               <div className="tl-lane">
                 {bars.map((left, i) => <span key={i} className="bar" style={{ left }} />)}
-                <LaneHits layerId={l.id} events={l.events} quantize={l.quantize} swing={l.swing ?? 0} loop={L} color={color} />
+                {l.audio
+                  ? <AudioLane audio={l.audio} loop={L} color={color} />
+                  : <LaneHits layerId={l.id} events={l.events} quantize={l.quantize} swing={l.swing ?? 0} loop={L} color={color} />}
               </div>
             </div>
           );

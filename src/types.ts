@@ -101,6 +101,41 @@ export interface Layer {
   starter?: string;
   /** delay of off-beat grid steps, 0..0.75 of a step (missing = straight) */
   swing?: number;
+  /** set on an audio layer (a recorded vocal loop, ADR 0014); its `events` stay empty */
+  audio?: AudioLayer;
+}
+
+/**
+ * A looping audio recording on a layer (ADR 0014). Every take is exactly one loop long and
+ * starts at `startBeat` of the loop (a punch-in mid-loop), wrapping round the loop end.
+ */
+export interface AudioLayer {
+  /** the take that plays (one of `takes`) */
+  sampleId: string;
+  startBeat: number;
+  /** every take recorded on this layer, oldest first (sample ids) */
+  takes: string[];
+}
+
+/** Reverb and delay send levels for the vocal channel, 0..1. */
+export interface VocalMix {
+  reverb: number;
+  delay: number;
+}
+
+/**
+ * How the mic is cleaned. off: raw. browser: the browser's own call-style noise suppression.
+ * light / strong: RNNoise (strong also gates the take below the learned room tone).
+ */
+export type CleanLevel = 'off' | 'browser' | 'light' | 'strong';
+
+export interface VocalPrefs {
+  deviceId?: string;
+  clean: CleanLevel;
+  /** hear the mic through the vocal chain while recording (headphones only) */
+  monitor: boolean;
+  /** learned room-tone level in dBFS (after cleaning); the gate opens above it */
+  floorDb?: number;
 }
 
 export type Bars = 1 | 2 | 4 | 8;
@@ -143,6 +178,8 @@ export interface Project {
   scenes: Scene[];
   /** song order for arrange mode (missing/empty = no arrangement) */
   arrangement?: ArrangementEntry[];
+  /** vocal channel sends (missing = DEFAULT_VOCAL_MIX) */
+  vocal?: VocalMix;
   samples: SampleMeta[];
   chops: Chop[];
 }
@@ -165,6 +202,8 @@ export interface Prefs {
   freeLoop?: boolean;
   /** measured lag of the player's taps behind the clicks (ms); replaces the browser's latency estimate */
   inputOffsetMs?: number;
+  /** mic input, cleaning and monitoring (missing = DEFAULT_VOCAL_PREFS) */
+  vocal?: VocalPrefs;
 }
 
 export const defaultPad = (): PadSettings => ({ gain: 1, pitch: 0, pan: 0, mode: 'oneshot', choke: null });

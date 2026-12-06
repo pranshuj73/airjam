@@ -4,6 +4,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { projectMix } from './audio/fx';
 import { songScenes } from './arrange';
+import { playAudioPass } from './audioLayers';
+import { DEFAULT_VOCAL_MIX } from './audio/vocalChain';
 import { quantizedTime, samples } from './controller';
 import { velocityGain } from './groove';
 import { renderKit } from './kits';
@@ -54,6 +56,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeatsArg
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
   graph.setMix(projectMix(project), 0);
+  graph.vocal.setSends(project.vocal ?? DEFAULT_VOCAL_MIX, 0);
   const bufs = new Map<string, (AudioBuffer | null)[]>();
   const key = projectKey(project);
   for (const kit of project.kits) {
@@ -68,6 +71,12 @@ export async function renderScenes(project: Project, scenes: Scene[], repeatsArg
     const layers: Layer[] = sc.layers.filter((l) => (onlyLayer ? l.id === onlyLayer : !l.muted && (!solo || l.solo)));
     for (let r = 0; r < repeats; r++) {
       for (const l of layers) {
+        const take = l.audio && samples.get(l.audio.sampleId);
+        if (l.audio && take) {
+          const dest = graph.vocal.layer(l.id);
+          dest.gain.value = l.volume;
+          playAudioPass({ ctx, buf: take, dest, layer: l.audio, cycleStart: t0 + r * L * spb, L, spb });
+        }
         for (const ev of l.events) {
           const kit = project.kits.find((k) => k.id === ev.kitId);
           if (!kit) continue;

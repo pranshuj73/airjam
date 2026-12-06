@@ -33,9 +33,9 @@ export const DEFAULT_PREFS: Prefs = { hints: true, oneHandMode: false, swapHands
 export type LitSource = number | 'live';
 
 /** Panels that can own the keyboard (leader key + panel focus, ADR 0013). */
-export type PanelId = 'timeline' | 'pad' | 'mix' | 'scenes' | 'song' | 'live' | 'project';
+export type PanelId = 'timeline' | 'pad' | 'mix' | 'scenes' | 'song' | 'live' | 'vocals' | 'project';
 /** The side panels, in tab order (the timeline lives under the grids). */
-export const SIDE_PANELS: PanelId[] = ['pad', 'mix', 'scenes', 'song', 'live', 'project'];
+export const SIDE_PANELS: PanelId[] = ['pad', 'mix', 'scenes', 'song', 'live', 'vocals', 'project'];
 
 /**
  * Keyboard mode. `play`: pads and transport keys. `leader`: Space was pressed and `seq` holds

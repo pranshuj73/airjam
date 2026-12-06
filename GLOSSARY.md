@@ -19,7 +19,13 @@
 - **Arpeggiator (arp)**: A melodic kit option. Holding a chord pad plays the chord's notes one at a time (up, down, up-down or random) at 1/8, 1/16 or 1/8-triplet steps, locked to the beat. Layers still record the pad hold, and the arp is re-played from it.
 - **Track**: A list of scenes played at one BPM.
 - **Scene**: A stack of loop layers that share one length. You switch between scenes, and a queued scene starts at the end of the current loop.
-- **Layer**: One recorded pass of pad hits inside a scene.
+- **Layer**: One recorded pass of pad hits inside a scene, or an audio layer.
+- **Audio layer**: A layer that loops a vocal recording instead of pad hits. It holds one or more takes and plays the one you pick, through the vocal channel.
+- **Take**: One recording from the mic. On an audio layer, each loop pass while recording is one take, exactly one loop long. A free take (*Take → chop*) is any length and goes straight to the chop editor. Every take is stored as a sample.
+- **Clean**: How the mic is de-noised: off, browser (the browser's call-style suppression), light (RNNoise) or strong (RNNoise plus a gate set from the room tone).
+- **Room tone**: How loud the room is when nobody is singing, learned from 2 seconds of quiet. The strong clean gate opens just above it.
+- **Vocal channel**: The mix path for vocals: a high-pass, a compressor, and the vocal reverb and delay sends.
+- **Monitor**: Hearing the cleaned mic through the vocal channel while recording. Headphones only.
 - **Arrangement** (arrange mode, the song): An ordered list of scenes, each played for a number of loops, that plays from top to bottom and then stops. Exporting the track renders the arrangement.
 - **Starter groove**: A built-in pattern, made only from built-in kits, that drops into a scene as a new layer so a jam never starts from silence.
 - **Resample**: Bouncing one loop of a scene to audio and adding it as a sample, ready to chop.
