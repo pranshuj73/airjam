@@ -77,6 +77,8 @@ export interface UiState {
   /** arrange mode: the song step playing now, or null when not playing the arrangement */
   arrangeAt: { index: number; pass: number } | null;
   kb: KeyboardState;
+  /** the timeline's selected layer (keeps it inside the visible window of rows) */
+  selectedLayerId: string | null;
   /** the side panel on show (one at a time, so nothing scrolls) */
   sidePanel: PanelId;
 }
@@ -114,6 +116,7 @@ export const store = createStore({
     focus: { kind: 'master' }, camera: 'off', cameraInfo: '', modal: null, liveRecording: false, toast: null,
     arrangeAt: null,
     kb: { mode: 'play', seq: '', panel: null },
+    selectedLayerId: null,
     sidePanel: 'pad',
   },
 });

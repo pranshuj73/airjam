@@ -3,28 +3,50 @@ import { loopBeats, quantizedTime, patchLayer, redoLayer, removeLayer, setFocus,
 import { currentScene, store, toast, useStore } from '../store';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
-import { LAYER_SHADES, LIVE_SHADE } from './Grid';
+import { color as tokenColor, shadeTokens } from './palette';
 import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, isAccent } from '../groove';
 
 export function Timeline() {
   // narrow selectors: the beat changes every tick and is only read by <Playhead/>
   const recordingLayerId = useStore((s) => s.ui.recordingLayerId);
+  const selectedLayerId = useStore((s) => s.ui.selectedLayerId);
   const focus = useStore((s) => s.ui.focus);
+  const [rowsFit, setRowsFit] = useState(4);
+  const body = useRef<HTMLDivElement>(null);
+  // how many layer rows fit: the timeline never scrolls, it shows a window of rows instead
+  useEffect(() => {
+    const el = body.current!;
+    const measure = () => {
+      const css = getComputedStyle(el);
+      const row = parseFloat(css.getPropertyValue('--tl-row')) || 40;
+      const ruler = parseFloat(css.getPropertyValue('--tl-ruler')) || 20;
+      setRowsFit(Math.max(1, Math.floor((el.clientHeight - ruler) / row)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const scene = useStore((s) => currentScene(s));
   const L = loopBeats(scene);
   const pct = (beats: number) => `${(beats / L) * 100}%`;
   const bars = Array.from({ length: scene.bars }, (_, i) => pct(i * 4));
+  const { start, end } = layerWindow(scene.layers.map((l) => l.id), rowsFit, selectedLayerId ?? recordingLayerId ?? (focus.kind === 'layer' ? focus.layerId : null));
+  const above = start, below = scene.layers.length - end;
 
   return (
     <section className="panel timeline" data-panel="timeline">
       <header className="tl-head">
-        <h2>Layers · {scene.name}</h2>
+        <h2>Layers · {scene.name}
+          {above > 0 && <small className="hint">↑ {above} more</small>}
+          {below > 0 && <small className="hint">↓ {below} more</small>}
+        </h2>
         <span className="row inline">
           <button onClick={undoLayer} disabled={!scene.layers.length} title="Undo last layer (⌫)">Undo</button>
           <button onClick={redoLayer} disabled={!scene.redo.length}>Redo</button>
         </span>
       </header>
-      <div className="tl-body">
+      <div className="tl-body" ref={body}>
         <div className="tl-row tl-ruler">
           <div className="tl-ctrl" />
           <div className="tl-lane">
@@ -34,13 +56,13 @@ export function Timeline() {
         {scene.layers.length === 0 && (
           <p className="hint">No layers yet. Press <kbd>Enter</kbd> to record one (1-bar count-in), play pads, then press <kbd>Enter</kbd> again.</p>
         )}
-        {scene.layers.map((l, li) => {
-          const [bg] = LAYER_SHADES[li % LAYER_SHADES.length];
-          const color = l.id === recordingLayerId ? LIVE_SHADE[0] : bg;
+        {scene.layers.slice(start, end).map((l, wi) => {
+          const li = start + wi;
+          const color = shadeTokens(l.id === recordingLayerId ? 'live' : li)[0];
           return (
-            <div key={l.id} className={`tl-row ${focus.kind === 'layer' && focus.layerId === l.id ? 'focused' : ''} ${l.muted ? 'muted' : ''}`}>
+            <div key={l.id} className={`tl-row ${focus.kind === 'layer' && focus.layerId === l.id ? 'focused' : ''} ${l.id === selectedLayerId ? 'selected' : ''} ${l.muted ? 'muted' : ''}`}>
               <div className="tl-ctrl">
-                <span className="swatch" style={{ background: color }} />
+                <span className="swatch" style={{ background: `var(${color})` }} />
                 <input className="lname" value={l.name} onChange={(e) => patchLayer(l.id, { name: e.target.value })} aria-label="Layer name" />
                 <button className={l.muted ? 'on' : ''} onClick={() => patchLayer(l.id, { muted: !l.muted })} title="Mute">M</button>
                 <button className={l.solo ? 'on' : ''} onClick={() => patchLayer(l.id, { solo: !l.solo })} title="Solo">S</button>
@@ -76,6 +98,18 @@ export function Timeline() {
       </div>
     </section>
   );
+}
+
+/**
+ * The rows on show when only `fit` of `ids` fit: a window that keeps `selected` in view
+ * (centred where possible), or the newest layers when nothing is selected.
+ */
+export function layerWindow(ids: string[], fit: number, selected: string | null): { start: number; end: number } {
+  const n = ids.length;
+  if (n <= fit) return { start: 0, end: n };
+  const i = selected ? ids.indexOf(selected) : -1;
+  const start = i < 0 ? n - fit : Math.max(0, Math.min(n - fit, i - Math.floor(fit / 2)));
+  return { start, end: start + fit };
 }
 
 function Playhead({ loop }: { loop: number }) {
@@ -125,10 +159,10 @@ const LaneHits = memo(function LaneHits(props: LaneProps) {
       events.forEach((raw, i) => {
         const ev = preview?.index === i ? { ...raw, time: preview.time } : raw;
         const b = hitBox(ev, { quantize, swing, loop }, w, h);
-        g.fillStyle = color;
+        g.fillStyle = tokenColor(color);
         g.globalAlpha = preview?.index === i ? 0.6 : 1;
         g.fillRect(b.x, b.y, b.len, b.rowH);
-        if (b.accent) { g.fillStyle = '#fff'; g.fillRect(b.x, b.y, 2, b.rowH); }
+        if (b.accent) { g.fillStyle = tokenColor('--accent-mark'); g.fillRect(b.x, b.y, 2, b.rowH); }
       });
       g.globalAlpha = 1;
     };

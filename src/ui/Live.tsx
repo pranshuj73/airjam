@@ -5,6 +5,7 @@ import { startLiveRecording, stopLiveRecording } from '../export';
 import { lastHands, startCamera, stopCamera } from '../gestures';
 import { updatePrefs, updateUi, useStore } from '../store';
 import { LIVE_PARAMS, type LiveParam } from '../types';
+import { color as paletteColor } from './palette';
 
 const NAMES: Record<LiveParam, string> = { volume: 'Volume', filter: 'Filter', pitch: 'Pitch', key: 'Chord / key', fx: 'Reverb + delay' };
 
@@ -27,7 +28,7 @@ export function Live() {
         const g = c.getContext('2d')!;
         c.width = c.clientWidth; c.height = c.clientHeight;
         g.clearRect(0, 0, c.width, c.height);
-        for (const [hand, color] of [[lastHands.left, '#f5b942'], [lastHands.right, '#5cc8ff']] as const) {
+        for (const [hand, color] of [[lastHands.left, paletteColor('--hand-left')], [lastHands.right, paletteColor('--hand-right')]] as const) {
           if (!hand) continue;
           g.fillStyle = color;
           for (const p of hand) { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, 3.5, 0, 7); g.fill(); }

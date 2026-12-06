@@ -1,104 +1,22 @@
-import { DEFAULT_SIDECHAIN } from '../audio/engine';
-import { useEffect, useRef, useState } from 'react';
-import { engineIfStarted, setBpm, setSidechain, startAudio, tapTempo, toggleRecord, togglePlay } from '../controller';
-import { exportBundle, exportTrackWav, readBundle } from '../export';
+import { PANEL_LEADER, PANEL_TITLES } from '../commands';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS } from '../keymap';
-import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
+import { type PanelId, SIDE_PANELS, updateUi, useStore } from '../store';
 import { CalibrateModal } from './Calibrate';
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
-import { KeyPicker } from './KeyPicker';
 import { Live } from './Live';
 import { Mixer } from './Mixer';
 import { Scenes } from './Scenes';
 import { Song } from './Song';
 import { Timeline } from './Timeline';
+import { ProjectPanel } from './ProjectPanel';
+import { StatusLine } from './StatusLine';
 import { useKeyboard } from './keyboard';
 import { WhichKey } from './WhichKey';
 import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synth';
 
 const SUSTAINING = INSTRUMENT_IDS.filter((id) => instrumentSustain(id) !== 'oneshot').map((id) => instrumentName(id).toLowerCase()).join(', ');
-
-function Header() {
-  const ui = useStore((s) => s.ui);
-  const project = useStore((s) => s.project);
-  const [menu, setMenu] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [latency, setLatency] = useState<string>('');
-  const repeat = useStore((s) => s.prefs.repeatRate ?? 4);
-  const freeLoop = useStore((s) => !!s.prefs.freeLoop);
-  const calibrated = useStore((s) => s.prefs.inputOffsetMs);
-
-  useEffect(() => {
-    const t = setInterval(() => { const e = engineIfStarted(); if (e) setLatency(`${e.latencyMs().toFixed(0)}ms out`); }, 2000);
-    return () => clearInterval(t);
-  }, []);
-
-  const importBundle = async (f: File | undefined) => {
-    if (!f) return;
-    const choice = confirm('Opening this file replaces your current project.\n\nPress OK to export your current project first, or Cancel to replace it without saving.');
-    if (choice) await exportBundle();
-    else if (!confirm('Replace the current project without exporting it?')) return;
-    try {
-      const p = await readBundle(f);
-      store.set((s) => ({ ...s, project: p, ui: { ...s.ui, sceneId: p.scenes[0].id, queuedSceneId: null, selectedPad: null } }));
-      await startAudio();
-      toast(`Opened ${p.name}`);
-    } catch (err) { toast(`Could not open: ${(err as Error).message}`); }
-  };
-
-  const fresh = () => {
-    if (!confirm('Start a new project? The current one is replaced. Export it first if you want to keep it.')) return;
-    const p = newProject();
-    store.set((s) => ({ ...s, project: p, ui: { ...s.ui, sceneId: p.scenes[0].id, queuedSceneId: null, selectedPad: null } }));
-  };
-
-  const beatInBar = Math.floor(ui.beat % 4);
-  return (
-    <header className="topbar">
-      <h1>airjam</h1>
-      <input className="pname" value={project.name} onChange={(e) => updateProject((p) => ({ ...p, name: e.target.value }))} aria-label="Project name" />
-      <div className="transport">
-        <button className={ui.playing ? 'on' : ''} onClick={() => void togglePlay()} title="Space">{ui.playing ? '■ Stop' : '▶ Play'}</button>
-        <button className={`rec ${ui.recording !== 'off' ? 'on' : ''}`} onClick={() => void toggleRecord()} title="Enter">
-          {ui.recording === 'countin' ? 'Count-in…' : ui.recording === 'on' ? '● Recording' : ui.recording === 'free' ? '● Free loop (Enter on the “one”)' : '● Rec layer'}
-        </button>
-        <label title="A scene's first layer records with no click or count-in. Your first hit starts the loop, Enter on the next “one” closes it, and the BPM and bars are worked out from it.">
-          <input type="checkbox" checked={freeLoop} onChange={(e) => updatePrefs({ freeLoop: e.target.checked })} /> Free
-        </label>
-        <span className="beats" aria-label="Beat">{[0, 1, 2, 3].map((b) => <i key={b} className={ui.playing && b === beatInBar ? 'on' : ''} />)}</span>
-        <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
-        <button onPointerDown={tapTempo} title="Tap tempo (B): tap a few times on the beat">Tap</button>
-        <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
-        <label title="Note repeat rate: hold H and a pad">Repeat{' '}
-          <select value={repeat} onChange={(e) => updatePrefs({ repeatRate: +e.target.value })}>
-            <option value={2}>1/8</option><option value={3}>1/8T</option><option value={4}>1/16</option>
-          </select>
-        </label>
-        <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
-        <KeyPicker />
-      </div>
-      <button className="latency" onClick={() => updateUi({ modal: 'calibrate' })} title="Calibrate timing: tap along to clicks so recorded hits land where you meant them">
-        {calibrated !== undefined ? `${calibrated}ms calibrated` : latency || 'Calibrate'} ⏱
-      </button>
-      <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>
-      <button onClick={() => updateUi({ modal: 'help' })} title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts">?</button>
-      <div className="menu">
-        <button onClick={() => setMenu(!menu)} aria-expanded={menu}>File ▾</button>
-        {menu && (
-          <div className="menu-pop" onClick={() => setMenu(false)}>
-            <button onClick={() => { toast('Rendering track…'); exportTrackWav().catch((e) => toast(e.message)); }}>Export track (WAV)</button>
-            <button onClick={() => void exportBundle()}>Export project (.airjam)</button>
-            <button onClick={() => fileInput.current?.click()}>Open project (.airjam)…</button>
-            <button onClick={fresh}>New project</button>
-          </div>
-        )}
-        <input ref={fileInput} type="file" accept=".airjam,application/zip" hidden onChange={(e) => { void importBundle(e.target.files?.[0]); e.target.value = ''; }} />
-      </div>
-    </header>
-  );
-}
 
 /** "1 2 3 4 / Q W E R / …": a grid's key labels, one 4-key row at a time. */
 const gridKeys = (labels: string[]) => [0, 4, 8, 12].map((i) => labels.slice(i, i + 4).join(' ')).join(' / ');
@@ -136,15 +54,39 @@ function HelpModal() {
   );
 }
 
+const SIDE: Record<Exclude<PanelId, 'timeline'>, () => React.JSX.Element> = {
+  pad: Inspector, mix: Mixer, scenes: Scenes, song: Song, live: Live, project: ProjectPanel,
+};
+
+/** The side column: one panel at a time (all stay mounted so the camera keeps running). */
+function Side() {
+  const side = useStore((s) => s.ui.sidePanel);
+  return (
+    <aside className="side">
+      <nav className="tabs" aria-label="Panels">
+        {SIDE_PANELS.map((p) => (
+          <button key={p} className={p === side ? 'on' : ''} onClick={() => updateUi({ sidePanel: p })} title={`Space ${PANEL_LEADER[p]}`}>
+            <kbd>{PANEL_LEADER[p]}</kbd>{PANEL_TITLES[p]}
+          </button>
+        ))}
+      </nav>
+      <div className="side-body">
+        {SIDE_PANELS.map((p) => {
+          const Panel = SIDE[p as keyof typeof SIDE];
+          return <div key={p} className="side-slot" hidden={p !== side}><Panel /></div>;
+        })}
+      </div>
+    </aside>
+  );
+}
+
 export function App() {
   useKeyboard();
   const chop = useStore((s) => s.ui.modal === 'chopEditor');
-  const msg = useStore((s) => s.ui.toast);
   const loaded = useStore((s) => s.loaded);
   if (!loaded) return null;
   return (
     <div className="app">
-      <Header />
       <main className="layout">
         <div className="main-col">
           <div className="grids">
@@ -153,16 +95,10 @@ export function App() {
           </div>
           <Timeline />
         </div>
-        <div className="side">
-          <Live />
-          <Inspector />
-          <Mixer />
-          <Scenes />
-          <Song />
-        </div>
+        <Side />
       </main>
+      <StatusLine />
       {chop && <ChopEditor />}
-      {msg && <div className="toast" role="status">{msg}</div>}
       <WhichKey />
       <HelpModal />
       <CalibrateModal />

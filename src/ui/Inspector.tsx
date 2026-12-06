@@ -80,7 +80,7 @@ export function Inspector() {
             </div>
           )}
           <p className="hint">
-            Plays in the project key, {key.tonic} {key.scale} (set it in the top bar): {Mode.notes(key.scale, key.tonic).map((n) => Note.pitchClass(n)).join(' ')}
+            Plays in the project key, {key.tonic} {key.scale} (set it in Project: Space o): {Mode.notes(key.scale, key.tonic).map((n) => Note.pitchClass(n)).join(' ')}
           </p>
         </>
       )}

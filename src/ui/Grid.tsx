@@ -5,6 +5,7 @@ import { padLabels } from '../kits';
 import { projectKey } from '../harmony';
 import { type LitSource, store, updateProject, updateUi, useStore } from '../store';
 import type { GridIndex } from '../types';
+import { shadeVars } from './palette';
 
 export function Grid({ grid }: { grid: GridIndex }) {
   const project = useStore((s) => s.project);
@@ -71,20 +72,9 @@ export function Grid({ grid }: { grid: GridIndex }) {
   );
 }
 
-/** Live-mode highlight per source: a live key press (and the layer being recorded) is blue; each recorded layer gets its own shade. */
-export const LAYER_SHADES: [string, string][] = [
-  ['#ff7a45', '#2a0d00'], // layer 1: orange-red
-  ['#ff3d9a', '#fff'], // layer 2: pink
-  ['#ffb3bb', '#3a0710'], // layer 3: rose
-  ['#c4142f', '#fff'], // layer 4: crimson
-  ['#ff9e7a', '#2a0d00'], // layer 5: salmon
-  ['#d94dff', '#fff'], // layer 6: magenta
-];
-export const LIVE_SHADE: [string, string] = ['#2f7bff', '#fff'];
-/** Shade for a highlight source: a live key press / the layer being recorded, or a recorded layer's index. */
-export const layerShade = (by: LitSource) => (by === 'live' ? LIVE_SHADE : LAYER_SHADES[by % LAYER_SHADES.length]);
+/** Highlight colours per source (tokens --live, --layer-N in styles.css). */
 function layerColor(by: LitSource): React.CSSProperties {
-  const [bg, fg] = layerShade(by);
+  const [bg, fg] = shadeVars(by);
   return { ['--lit' as string]: bg, ['--lit-fg' as string]: fg };
 }
 
