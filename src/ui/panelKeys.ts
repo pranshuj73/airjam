@@ -18,6 +18,7 @@
 // - Reserved everywhere (never delivered to panels): Space (leader), ` (play/stop),
 //   Esc (back to PLAY), F1 (help). Pad keys are silent in panel mode unless bound here.
 // - `group`/`label` feed the which-key strip in the status line and the help popup.
+//   `display` shows a pair as one entry ('h/l'); `hint: false` keeps a key out of the strip.
 //
 // The generic focus ring makes any panel usable before it has its own bindings: the panel's
 // root carries data-panel="<PanelId>", and j/k (↓/↑) move between its controls (buttons,
@@ -33,6 +34,10 @@ export interface Binding {
   group?: string;
   run(): void;
   repeat?: boolean;
+  /** key text in the status-line strip when it isn't `key` itself (e.g. 'h/l' for a pair) */
+  display?: string;
+  /** false: left out of the status-line strip (e.g. the second key of a pair); still works */
+  hint?: boolean;
 }
 
 const providers = new Map<PanelId, () => Binding[]>();

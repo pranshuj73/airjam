@@ -5,12 +5,17 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
 import { color as tokenColor, shadeTokens } from './palette';
 import { ACCENT_VEL, DEFAULT_VEL, MAX_SWING, isAccent } from '../groove';
+import { cursorLayer, snap, stepBeats } from '../timelineEdit';
+import { usePanelKeys } from './panelKeys';
+import { timelineBindings } from './timelineKeys';
+import './keys.css';
 
 export function Timeline() {
   // narrow selectors: the beat changes every tick and is only read by <Playhead/>
   const recordingLayerId = useStore((s) => s.ui.recordingLayerId);
   const selectedLayerId = useStore((s) => s.ui.selectedLayerId);
   const focus = useStore((s) => s.ui.focus);
+  usePanelKeys('timeline', timelineBindings);
   const [rowsFit, setRowsFit] = useState(4);
   const body = useRef<HTMLDivElement>(null);
   // how many layer rows fit: the timeline never scrolls, it shows a window of rows instead
@@ -33,6 +38,7 @@ export function Timeline() {
   const bars = Array.from({ length: scene.bars }, (_, i) => pct(i * 4));
   const { start, end } = layerWindow(scene.layers.map((l) => l.id), rowsFit, selectedLayerId ?? recordingLayerId ?? (focus.kind === 'layer' ? focus.layerId : null));
   const above = start, below = scene.layers.length - end;
+  const cursorId = cursorLayer(scene.layers, selectedLayerId)?.id ?? null;
 
   return (
     <section className="panel timeline" data-panel="timeline">
@@ -87,6 +93,7 @@ export function Timeline() {
               <div className="tl-lane">
                 {bars.map((left, i) => <span key={i} className="bar" style={{ left }} />)}
                 <LaneHits layerId={l.id} events={l.events} quantize={l.quantize} swing={l.swing ?? 0} loop={L} color={color} />
+                {l.id === cursorId && <Cursor loop={L} step={stepBeats(l.quantize)} />}
               </div>
             </div>
           );
@@ -110,6 +117,12 @@ export function layerWindow(ids: string[], fit: number, selected: string | null)
   const i = selected ? ids.indexOf(selected) : -1;
   const start = i < 0 ? n - fit : Math.max(0, Math.min(n - fit, i - Math.floor(fit / 2)));
   return { start, end: start + fit };
+}
+
+/** The keyboard cursor: one grid step wide, on the cursor layer's lane. */
+function Cursor({ loop, step }: { loop: number; step: number }) {
+  const t = snap(useStore((s) => s.ui.tlCursor), step, loop);
+  return <span className="tl-cursor" style={{ left: `${(t / loop) * 100}%`, width: `${(step / loop) * 100}%` }} aria-hidden />;
 }
 
 function Playhead({ loop }: { loop: number }) {
