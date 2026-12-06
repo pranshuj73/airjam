@@ -16,8 +16,17 @@ import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synt
 
 const SUSTAINING = INSTRUMENT_IDS.filter((id) => instrumentSustain(id) !== 'oneshot').map((id) => instrumentName(id).toLowerCase()).join(', ');
 
+/** Text fields own the keyboard while focused. Every other control hands it back to the pads. */
 const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.tagName === 'INPUT' && !['range', 'checkbox'].includes((t as HTMLInputElement).type) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'file'].includes(t.type));
+
+/** Once a dropdown, slider, checkbox or button has been used, drop its focus so pad keys work straight away. */
+const releaseFocus = (e: Event) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement) || t !== document.activeElement || isTyping(t)) return;
+  if (e.type === 'click' && t instanceof HTMLSelectElement) return; // the click that opens a dropdown
+  t.blur();
+};
 
 function useKeyboard() {
   useEffect(() => {
@@ -33,7 +42,11 @@ function useKeyboard() {
         else if (ui.modal === 'help') e.preventDefault();
         return;
       }
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target)) {
+        // Enter or Escape finishes typing (BPM, names) and gives the keys back to the pads
+        if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
+        return;
+      }
       if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       const pad = padForCode(e.code);
       if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad); return; }
@@ -54,7 +67,12 @@ function useKeyboard() {
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
-    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur); };
+    addEventListener('change', releaseFocus);
+    addEventListener('click', releaseFocus);
+    return () => {
+      removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);
+      removeEventListener('change', releaseFocus); removeEventListener('click', releaseFocus);
+    };
   }, []);
 }
 
