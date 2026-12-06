@@ -4,18 +4,19 @@ import { activeArp, ARP_GATE, arpNote, arpSteps, stepsPerBeat } from './arp';
 import type { Bus, Graph, Voice } from './audio/engine';
 import { renderInstrumentPads } from './audio/synth';
 import { melodicContent } from './kits';
-import type { GridIndex, InstrumentId, MelodicKit, PadSettings, ProjectKey } from './types';
+import type { GridIndex, MelodicKit, PadSettings, ProjectKey } from './types';
 
 // ---------- note buffers ----------
 
 const noteBufs = new Map<string, AudioBuffer>();
 const pending = new Map<string, Promise<void>>();
-const noteKey = (id: InstrumentId, midi: number) => `${id}:${midi}`;
+/** Single-note buffers are per instrument, and per palm mute for guitars (it changes the sound). */
+const noteKey = (kit: MelodicKit, midi: number) => `${kit.instrument}${kit.guitar?.palmMute ? ':pm' : ''}:${midi}`;
 
 /** The notes each pad's chord plays, cached per kit content. */
 const contentCache = new Map<string, number[][]>();
 export function padNotes(kit: MelodicKit, key: ProjectKey, pad: number): number[] {
-  const sig = `${kit.instrument}|${kit.mode}|${key.tonic}|${key.scale}`;
+  const sig = `${kit.instrument}|${kit.mode}|${key.tonic}|${key.scale}|${kit.guitar?.power ? 'power' : ''}`;
   let c = contentCache.get(sig);
   if (!c) { c = melodicContent(kit, key).map((x) => x.notes); contentCache.set(sig, c); }
   return c[pad] ?? [];
@@ -24,22 +25,22 @@ export function padNotes(kit: MelodicKit, key: ProjectKey, pad: number): number[
 /** Render a single-note buffer for every note the kit's chord pads can arpeggiate. */
 export function prepareArpNotes(kit: MelodicKit, key: ProjectKey): Promise<void> {
   const midis = [...new Set(Array.from({ length: 16 }, (_, i) => padNotes(kit, key, i)).flat())]
-    .filter((m) => !noteBufs.has(noteKey(kit.instrument, m)) && !pending.has(noteKey(kit.instrument, m)));
+    .filter((m) => !noteBufs.has(noteKey(kit, m)) && !pending.has(noteKey(kit, m)));
   if (!midis.length) return Promise.all([...pending.values()]).then(() => {});
-  const job = renderInstrumentPads(kit.instrument, midis.map((m) => [m])).then((bufs) => {
-    midis.forEach((m, i) => { noteBufs.set(noteKey(kit.instrument, m), bufs[i]); pending.delete(noteKey(kit.instrument, m)); });
+  const job = renderInstrumentPads(kit.instrument, midis.map((m) => [m]), { palmMute: kit.guitar?.palmMute }).then((bufs) => {
+    midis.forEach((m, i) => { noteBufs.set(noteKey(kit, m), bufs[i]); pending.delete(noteKey(kit, m)); });
   });
-  for (const m of midis) pending.set(noteKey(kit.instrument, m), job);
+  for (const m of midis) pending.set(noteKey(kit, m), job);
   return job;
 }
 
 /** True when every note this pad arpeggiates has its buffer. */
 const notesReady = (kit: MelodicKit, key: ProjectKey, pad: number) =>
-  padNotes(kit, key, pad).every((m) => noteBufs.has(noteKey(kit.instrument, m)));
+  padNotes(kit, key, pad).every((m) => noteBufs.has(noteKey(kit, m)));
 
 /** Play one arp note, gated to `gate` seconds. Missing buffers are rendered for next time. */
 export function playArpNote(graph: Graph, kit: MelodicKit, pad: PadSettings, midi: number, when: number, gate: number, grid: GridIndex, bus?: Bus, gainMul?: number): Voice | null {
-  const buf = noteBufs.get(noteKey(kit.instrument, midi));
+  const buf = noteBufs.get(noteKey(kit, midi));
   if (!buf) return null;
   // each note is gated like a held pad; it never chokes or pumps
   return graph.trigger(kit, buf, { ...pad, mode: 'hold', choke: null, sidechain: false }, { grid, when, bus, gainMul, holdFor: gate });

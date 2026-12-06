@@ -77,7 +77,8 @@ Long lists (scenes, song) never scroll: they show the rows around the cursor wit
 
 The screen never scrolls: the grids and timeline sit on the left, one side panel at a time on the right (its tab shows its leader key), and a vim-like status line at the bottom shows the mode, the keys you can press, the transport, tempo, key, position, scene and messages.
 
-- **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
+- **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, strings, organ, supersaw, lead, bass, pluck, electric guitar) in *chord mode* (diatonic chords) or *note mode* (single scale notes).
+- **Electric guitar**: three tones (clean, crunch, lead) picked as the kit's instrument. Chord pads strum six-string shapes low to high through one amp, so they sound like a guitar chord rather than a keyboard one. Guitar kits have two extra switches in the kit panel: *Power chords* (root–fifth–octave on every chord pad; plain pads on the low strings, the colour pads an octave up, labelled `I5`, `I5↑`) and *Palm mute* (short, dark, chunky notes). New projects include *Electric guitar (chords)*, *Crunch guitar (power chords)* and *Lead guitar (notes)*, which has a touch of vibrato on held notes.
 - **Project key**: pick the key and scale once in the Project panel (`Space o`, or `Space k t`/`k s` to step them). Every melodic kit plays in it, so the two grids can't clash.
 - **Hints**: after you play a chord, the chord pads that usually sound good next glow softly. Turn them off with *Hints* in the Project panel or `Space k h`.
 - **Arpeggiator**: press `N` (or pick a pattern in the kit panel) and holding a chord pad plays its notes one at a time, in time with the beat. Choose up, down, up-down or random at 1/8, 1/16 or 1/8 triplets. Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.

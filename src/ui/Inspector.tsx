@@ -2,6 +2,7 @@ import { Mode, Note } from 'tonal';
 import { projectKey } from '../harmony';
 import { ARP_PATTERNS, ARP_RATES, DEFAULT_ARP } from '../arp';
 import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
+import { isGuitar } from '../audio/guitar';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
 import type { ArpSettings, InstrumentId, Kit, PadSettings } from '../types';
@@ -64,6 +65,12 @@ export function Inspector() {
               <option value="note">Single notes (note mode)</option>
             </select>
           </label>
+          {isGuitar(kit.instrument) && (
+            <div className="row">
+              <label title="Chord pads play root–fifth–octave power chords"><input type="checkbox" checked={!!kit.guitar?.power} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, guitar: { ...(k.kind === 'melodic' ? k.guitar : {}), power: e.target.checked } }))} /> Power chords</label>
+              <label title="Strings damped by the picking hand: short, chunky notes"><input type="checkbox" checked={!!kit.guitar?.palmMute} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, guitar: { ...(k.kind === 'melodic' ? k.guitar : {}), palmMute: e.target.checked } }))} /> Palm mute</label>
+            </div>
+          )}
           {kit.mode === 'chord' && (
             <div className="row">
               <label title="Hold a chord pad to play its notes one at a time, in time with the beat (N)">Arp
