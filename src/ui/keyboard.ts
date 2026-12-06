@@ -11,7 +11,7 @@
 import { useEffect } from 'react';
 import { COMMANDS, isEnabled, leaderMatches, toPlay } from '../commands';
 import {
-  cycleBank, cycleFocus, cycleLiveParam, padDown, padUp, queueScene, setRepeatHeld, startAudio, switchGrid, tapTempo,
+  cycleBank, cycleFocus, cycleLiveParam, padDown, padUp, setRepeatHeld, startAudio, switchGrid, tapTempo,
   toggleArp, togglePlay, toggleRecord, undoLayer,
 } from '../controller';
 import { padForCode } from '../keymap';
@@ -36,7 +36,8 @@ const PLAY_KEYS: Record<string, () => void> = {
   Enter: () => void toggleRecord(),
   Tab: switchGrid,
   Minus: () => cycleBank(-1), Equal: () => cycleBank(1), ArrowUp: () => cycleBank(-1), ArrowDown: () => cycleBank(1),
-  ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1),
+  // ←/→ pick the left/right grid, ↑/↓ then change its instrument (scenes: Space [ / ])
+  ArrowLeft: () => updateUi({ activeGrid: 0 }), ArrowRight: () => updateUi({ activeGrid: 1 }),
   Backspace: undoLayer,
   KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1),
   KeyN: () => toggleArp(), KeyB: tapTempo,

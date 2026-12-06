@@ -158,15 +158,15 @@ export const COMMANDS: Command[] = [
   { id: 'palette', title: 'Command palette', group: 'panels', leader: ':', run: () => updateUi((u) => ({ kb: { mode: 'palette', seq: '', panel: u.kb.panel } })) },
   { id: 'help', title: 'Keyboard help', group: 'panels', leader: '?', key: 'F1', run: () => updateUi({ modal: 'help' }) },
   // scenes
-  { id: 'scene.next', title: 'Queue next scene', group: 'scenes', leader: ']', key: '→', run: () => queueScene(1) },
-  { id: 'scene.prev', title: 'Queue previous scene', group: 'scenes', leader: '[', key: '←', run: () => queueScene(-1) },
+  { id: 'scene.next', title: 'Queue next scene', group: 'scenes', leader: ']', run: () => queueScene(1) },
+  { id: 'scene.prev', title: 'Queue previous scene', group: 'scenes', leader: '[', run: () => queueScene(-1) },
   { id: 'scene.new', title: 'New scene', group: 'new', leader: 'ns', run: addScene },
   { id: 'scene.dup', title: 'Duplicate scene', group: 'new', leader: 'nd', run: () => duplicateScene() },
   ...GROOVES.map((g, i): Command => ({
     id: `groove.${g.id}`, title: `Starter groove: ${g.name}`, group: 'new', leader: `n${i + 1}`, run: () => insertGroove(g.id),
   })),
   // banks & grids
-  { id: 'grid.switch', title: 'Switch active grid', group: 'banks & grids', leader: 'bg', key: 'Tab', run: switchGrid },
+  { id: 'grid.switch', title: 'Switch active grid', group: 'banks & grids', leader: 'bg', key: 'Tab / ← →', run: switchGrid },
   { id: 'bank.next', title: 'Next bank on active grid', group: 'banks & grids', leader: 'bn', key: '= / ↓', run: () => cycleBank(1) },
   { id: 'bank.prev', title: 'Previous bank on active grid', group: 'banks & grids', leader: 'bp', key: '- / ↑', run: () => cycleBank(-1) },
   // key & harmony

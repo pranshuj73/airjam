@@ -28,8 +28,9 @@ airjam is played from the keyboard, and everything else is reachable from it too
 | `` ` `` (backquote) | play / stop (one key, for performing) |
 | `Enter` | record a new layer (1-bar count-in when stopped) / stop recording |
 | `Tab` | switch active grid |
-| `-` / `=`, `↑` / `↓` | previous / next bank (kit) on the active grid |
-| `←` / `→` | queue previous / next scene (launches at the end of the loop) |
+| `←` / `→` | pick the left / right grid |
+| `↑` / `↓`, `-` / `=` | previous / next instrument (kit) on that grid |
+| `Space [` / `Space ]` | queue previous / next scene (launches at the end of the loop) |
 | `Backspace` | undo last layer |
 | `Shift` + pad | accent: a louder hit, recorded as an accent |
 | hold `H` + pad | note repeat at the repeat rate (1/8, 1/8T, 1/16); each repeat is recorded |
