@@ -1,11 +1,11 @@
 import { DEFAULT_SIDECHAIN } from '../audio/engine';
 import { useEffect, useRef, useState } from 'react';
 import {
-  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
+  cycleBank, cycleFocus, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setRepeatHeld, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
 } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
 import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
-import { newProject, store, toast, updateProject, updateUi, useStore } from '../store';
+import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
@@ -52,6 +52,7 @@ function useKeyboard() {
       const pad = padForCode(e.code);
       if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad, e.shiftKey); return; }
       if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
+      if (e.code === 'KeyH') { e.preventDefault(); setRepeatHeld(true); return; }
       if (e.repeat) return;
       const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
         Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
@@ -61,11 +62,12 @@ function useKeyboard() {
       if (fn) { e.preventDefault(); fn(); }
     };
     const up = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH') setRepeatHeld(false);
       const pad = padForCode(e.code);
       if (pad) padUp(pad.grid, pad.pad);
     };
     // release everything if focus is lost mid-press
-    const blur = () => { for (const g of [0, 1] as const) for (let i = 0; i < 16; i++) padUp(g, i); };
+    const blur = () => { setRepeatHeld(false); for (const g of [0, 1] as const) for (let i = 0; i < 16; i++) padUp(g, i); };
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
@@ -84,6 +86,7 @@ function Header() {
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [latency, setLatency] = useState<string>('');
+  const repeat = useStore((s) => s.prefs.repeatRate ?? 4);
 
   useEffect(() => {
     const t = setInterval(() => { const e = engineIfStarted(); if (e) setLatency(`${e.latencyMs().toFixed(0)}ms out`); }, 2000);
@@ -122,6 +125,11 @@ function Header() {
         <span className="beats" aria-label="Beat">{[0, 1, 2, 3].map((b) => <i key={b} className={ui.playing && b === beatInBar ? 'on' : ''} />)}</span>
         <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
         <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
+        <label title="Note repeat rate: hold H and a pad">Repeat{' '}
+          <select value={repeat} onChange={(e) => updatePrefs({ repeatRate: +e.target.value })}>
+            <option value={2}>1/8</option><option value={3}>1/8T</option><option value={4}>1/16</option>
+          </select>
+        </label>
         <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
       </div>
       <span className="latency">{latency}</span>

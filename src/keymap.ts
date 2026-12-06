@@ -33,8 +33,9 @@ export const CONTROL_KEYS = {
   KeyG: 'cycle gesture focus (master → grid → layers)',
   KeyT: 'previous live parameter (one-hand mode)',
   KeyY: 'next live parameter (one-hand mode)',
+  KeyH: 'hold with pads: note repeat at the repeat rate',
 } as const;
 
 export const CONTROL_LABELS: Record<keyof typeof CONTROL_KEYS, string> = {
-  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y',
+  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y', KeyH: 'H',
 };

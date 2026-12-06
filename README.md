@@ -31,6 +31,7 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 | `G` | cycle gesture focus: master → left grid → right grid → each layer |
 | `T` / `Y` | previous / next live parameter (one-hand mode) |
 | `Shift` + pad | accent: a louder hit, recorded as an accent |
+| hold `H` + pad | note repeat: the pad retriggers on the beat grid at the *Repeat* rate (1/8, 1/8T, 1/16) until released; each repeat is recorded |
 | `F1` | keyboard shortcuts |
 
 - **Kits**: two synthesized drum kits, plus melodic kits (keys, pad, bass, pluck) in *chord mode* (diatonic chords from a key and scale) or *note mode* (single scale notes). Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.

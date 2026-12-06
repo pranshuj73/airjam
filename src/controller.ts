@@ -123,6 +123,14 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
   const kit = kitOnGrid(s.project, grid);
   const key = `${grid}:${pad}`;
   if (held.has(key)) return;
+  if (repeatHeld) {
+    // note repeat: the repeat scheduler plays (and records) this pad until it is released
+    held.set(key, { voice: null, startBeat: 0 });
+    flash(grid, pad, true);
+    updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
+    startRepeat(grid, pad, accent);
+    return;
+  }
   const settings = kit.pads[pad];
   const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid, gainMul: liveGain(accent) });
   flash(grid, pad, true);
@@ -141,6 +149,7 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
 
 export function padUp(grid: GridIndex, pad: number) {
   const key = `${grid}:${pad}`;
+  repeaters.delete(key);
   const h = held.get(key);
   held.delete(key);
   flash(grid, pad, false);
@@ -157,6 +166,68 @@ export function padUp(grid: GridIndex, pad: number) {
       layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
     }));
   }
+}
+
+// ---------- note repeat ----------
+// Hold H and a pad: the pad retriggers at the repeat rate, on the transport's grid.
+
+let repeatHeld = false;
+interface Repeater { grid: GridIndex; pad: number; accent: boolean; next: number }
+const repeaters = new Map<string, Repeater>();
+let repeatTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Steps per beat: 2 = 1/8, 4 = 1/16, 3 = 1/8 triplets. */
+export const repeatRate = () => store.get().prefs.repeatRate ?? 4;
+const repeatStep = () => spb() / repeatRate();
+
+export function setRepeatHeld(on: boolean) {
+  repeatHeld = on;
+  if (!on) repeaters.clear();
+}
+
+function startRepeat(grid: GridIndex, pad: number, accent: boolean) {
+  const e = getEngine();
+  const now = e.ctx.currentTime;
+  const step = repeatStep();
+  const r: Repeater = { grid, pad, accent, next: now };
+  if (store.get().ui.playing) {
+    // Steps sit on the click grid (startAt + n * step). Pressed just after a step, as heard?
+    // Play it now and count it as that step; otherwise start on the next step.
+    const heard = (now - inputLatency() - startAt) / step;
+    if (heard - Math.floor(heard) < 0.25) fireRepeat(r, now, beatsAt(startAt + Math.floor(heard) * step));
+    r.next = startAt + Math.ceil((now + 0.005 - startAt) / step) * step;
+  }
+  repeaters.set(`${grid}:${pad}`, r);
+  if (!repeatTimer) repeatTimer = setInterval(repeatTick, 25);
+  repeatTick();
+}
+
+function repeatTick() {
+  if (!repeaters.size) { clearInterval(repeatTimer); repeatTimer = undefined; return; }
+  const horizon = getEngine().ctx.currentTime + LOOKAHEAD;
+  for (const r of repeaters.values()) {
+    while (r.next < horizon) { fireRepeat(r, r.next); r.next += repeatStep(); }
+  }
+}
+
+/** Play one repeat at ctx time `t`, recording it (at `beat`, default the loop position of `t`) if a layer is recording. */
+function fireRepeat(r: Repeater, t: number, beat?: number) {
+  const e = getEngine();
+  const s = store.get();
+  const kit = kitOnGrid(s.project, r.grid);
+  const settings = kit.pads[r.pad];
+  const step = repeatStep();
+  e.graph.trigger(kit, e.buffers.get(kit.id)?.[r.pad] ?? null, settings, {
+    grid: r.grid, when: t, gainMul: liveGain(r.accent), holdFor: settings.mode === 'hold' ? step * 0.5 : undefined,
+  });
+  const recId = s.ui.recordingLayerId;
+  if (!recId || !s.ui.playing || s.ui.recording === 'off' || (s.ui.recording === 'countin' && t < startAt - 0.01)) return;
+  const ev: PadEvent = {
+    grid: r.grid, kitId: kit.id, pad: r.pad, time: beat ?? beatsAt(t), dur: Math.min(0.25, 0.5 / repeatRate()),
+    vel: r.accent ? ACCENT_VEL : DEFAULT_VEL,
+  };
+  justPlayed.push({ ev, until: t + loopBeats() * spb() / 2 });
+  updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
 }
 
 // ---------- banks & grids ----------
@@ -201,7 +272,12 @@ function beatsAt(t: number): number {
  */
 function heardBeats(): number {
   if (!store.get().ui.playing || !engine) return 0;
-  return beatsAt(engine.ctx.currentTime - engine.latencyMs() / 1000);
+  return beatsAt(engine.ctx.currentTime - inputLatency());
+}
+
+/** Seconds between a sound being scheduled and the player reacting to it. */
+function inputLatency(): number {
+  return engine ? engine.latencyMs() / 1000 : 0;
 }
 
 /** A hit this close before the first downbeat counts as on it (players often rush beat 1). */
@@ -212,7 +288,7 @@ function isRecordingNow(): boolean {
   const s = store.get();
   if (s.ui.recording === 'on') return true;
   if (s.ui.recording !== 'countin' || !engine) return false;
-  return engine.ctx.currentTime - engine.latencyMs() / 1000 >= startAt - COUNT_IN_GRACE_BEATS * spb();
+  return engine.ctx.currentTime - inputLatency() >= startAt - COUNT_IN_GRACE_BEATS * spb();
 }
 
 /**

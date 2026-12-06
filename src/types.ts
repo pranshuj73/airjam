@@ -120,6 +120,8 @@ export interface Prefs {
   oneHandMode: boolean;
   swapHands: boolean;
   gpu: boolean;
+  /** note repeat steps per beat: 2 = 1/8, 4 = 1/16, 3 = 1/8 triplets (missing = 4) */
+  repeatRate?: number;
 }
 
 export const defaultPad = (): PadSettings => ({ gain: 1, pitch: 0, pan: 0, mode: 'oneshot', choke: null });
