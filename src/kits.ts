@@ -35,6 +35,8 @@ export function defaultKits(): Kit[] {
     melodicKit('organ', 'Organ (chords)', 'chord'),
     melodicKit('supersaw', 'Supersaw (chords)', 'chord'),
     melodicKit('guitar', 'Electric guitar (chords)', 'chord'),
+    { ...melodicKit('guitar-crunch', 'Crunch guitar (power chords)', 'chord'), guitar: { power: true } },
+    melodicKit('guitar-lead', 'Lead guitar (notes)', 'note'),
     melodicKit('lead', 'Lead (notes)', 'note'),
     melodicKit('bass', 'Bass (notes)', 'note'),
     melodicKit('pluck', 'Pluck (notes)', 'note'),
