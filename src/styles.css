@@ -119,7 +119,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .tl-ctrl .lname { width: 0; flex: 1; min-width: 50px; background: none; border: 0; }
 .tl-ctrl input[type='range'] { width: 60px; }
 .tl-ctrl button { padding: 2px 7px; }
-.tl-lane { position: relative; min-height: 30px; background: var(--wave-bg); border-radius: 6px; overflow: hidden; }
+.tl-lane { position: relative; min-height: 36px; background: var(--wave-bg); border-radius: 6px; overflow: hidden; }
 .tl-row:not(.tl-ruler):not(.tl-play) { background: var(--panel-2); border-radius: 6px; padding: 3px; border: 1px solid transparent; }
 .tl-row.focused { border-color: var(--acc-2) !important; }
 .tl-row.muted .tl-lane { opacity: 0.35; }
@@ -127,6 +127,7 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 .tl-ruler .bar { font-size: 10px; color: var(--mut); padding-left: 3px; }
 .tl-lane .bar { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .tl-lane .hits { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tl-lane .hits.editable { cursor: crosshair; touch-action: none; }
 .tl-play { position: absolute; inset: 0; pointer-events: none; padding: 0 4px; }
 .tl-ruler { padding: 0 4px; }
 .tl-play .tl-lane { background: none; overflow: visible; }
