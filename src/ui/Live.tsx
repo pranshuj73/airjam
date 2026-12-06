@@ -6,6 +6,7 @@ import { lastHands, startCamera, stopCamera } from '../gestures';
 import { updatePrefs, updateUi, useStore } from '../store';
 import { LIVE_PARAMS, type LiveParam } from '../types';
 import { color as paletteColor } from './palette';
+import { usePanelKeys, type Binding } from './panelKeys';
 
 const NAMES: Record<LiveParam, string> = { volume: 'Volume', filter: 'Filter', pitch: 'Pitch', key: 'Chord / key', fx: 'Reverb + delay' };
 
@@ -60,6 +61,35 @@ export function Live() {
     updateUi({ liveRecording: !ui.liveRecording });
   };
 
+  // keyboard: c camera, j/k parameter, h/l adjust (H/L coarse), f focus, 1 one-hand, s swap, r record
+  const selectParam = (d: 1 | -1) => {
+    const i = ui.liveSelected ? LIVE_PARAMS.indexOf(ui.liveSelected) : d > 0 ? -1 : LIVE_PARAMS.length;
+    updateUi({ liveSelected: LIVE_PARAMS[Math.max(0, Math.min(LIVE_PARAMS.length - 1, i + d))] });
+  };
+  const adjust = (d: number) => {
+    const p = ui.liveSelected ?? 'volume';
+    if (!ui.liveSelected) updateUi({ liveSelected: p });
+    setLive(p, ui.live[p] + d);
+  };
+  usePanelKeys('live', (): Binding[] => [
+    { key: 'j', label: 'next param', group: 'param', run: () => selectParam(1), repeat: true },
+    { key: 'k', label: 'previous param', group: 'param', run: () => selectParam(-1), repeat: true },
+    { key: 'ArrowDown', label: 'next param', group: 'param', run: () => selectParam(1), repeat: true },
+    { key: 'ArrowUp', label: 'previous param', group: 'param', run: () => selectParam(-1), repeat: true },
+    { key: 'h', label: 'less', group: 'param', run: () => adjust(-0.02), repeat: true },
+    { key: 'l', label: 'more', group: 'param', run: () => adjust(0.02), repeat: true },
+    { key: 'ArrowLeft', label: 'less', group: 'param', run: () => adjust(-0.02), repeat: true },
+    { key: 'ArrowRight', label: 'more', group: 'param', run: () => adjust(0.02), repeat: true },
+    { key: 'H', label: 'less ×5', group: 'param', run: () => adjust(-0.1), repeat: true },
+    { key: 'L', label: 'more ×5', group: 'param', run: () => adjust(0.1), repeat: true },
+    { key: 'c', label: ui.camera === 'on' ? 'camera off' : 'camera on', group: 'camera', run: () => void toggleCamera() },
+    { key: 'f', label: 'cycle focus', group: 'camera', run: cycleFocus },
+    { key: '1', label: 'one-hand mode', group: 'camera', run: () => updatePrefs({ oneHandMode: !prefs.oneHandMode }) },
+    { key: 's', label: 'swap hands', group: 'camera', run: () => updatePrefs({ swapHands: !prefs.swapHands }) },
+    { key: 'u', label: 'GPU', group: 'camera', run: () => updatePrefs({ gpu: !prefs.gpu }) },
+    { key: 'r', label: ui.liveRecording ? 'stop & save' : 'record performance', group: 'record', run: () => void toggleLiveRec() },
+  ]);
+
   return (
     <section className="panel live" data-panel="live">
       <h2>Live controls</h2>
@@ -74,7 +104,7 @@ export function Live() {
         {ui.camera === 'on' && <span className="fps">{ui.cameraInfo}</span>}
       </div>
       <div className="row">
-        <button className={ui.camera === 'on' ? 'on' : ''} onClick={toggleCamera}>{ui.camera === 'on' ? 'Stop camera' : 'Start camera'}</button>
+        <button className={ui.camera === 'on' ? 'on' : ''} onClick={toggleCamera} title="c">{ui.camera === 'on' ? 'Stop camera' : 'Start camera'}</button>
         <label><input type="checkbox" checked={prefs.oneHandMode} onChange={(e) => updatePrefs({ oneHandMode: e.target.checked })} /> One-hand mode</label>
         <label><input type="checkbox" checked={prefs.swapHands} onChange={(e) => updatePrefs({ swapHands: e.target.checked })} /> Swap hands</label>
         <label title="Applies next time the camera starts"><input type="checkbox" checked={prefs.gpu} onChange={(e) => updatePrefs({ gpu: e.target.checked })} /> GPU</label>
@@ -87,7 +117,7 @@ export function Live() {
 
       <div className="row">
         <span>Focus: <b>{focusLabel(ui.focus, scenes)}</b></span>
-        <button onClick={cycleFocus} title="G">Cycle focus (G)</button>
+        <button onClick={cycleFocus} title="f (G while playing)">Cycle focus</button>
       </div>
 
       <ul className="meters">
