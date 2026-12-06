@@ -40,6 +40,9 @@ const setArr = (fn: (arr: ArrangementEntry[]) => ArrangementEntry[]) =>
   updateProject((p) => ({ ...p, arrangement: fn(cleanArrangement(p.arrangement, p.scenes)) }));
 
 export const addToSong = (sceneId: string, repeats = 2) => setArr((a) => [...a, { sceneId, repeats }]);
+/** Insert an entry at `at` (clamped; the end when past it). */
+export const insertInSong = (at: number, sceneId: string, repeats = 2) =>
+  setArr((a) => { const i = Math.max(0, Math.min(a.length, at)); return [...a.slice(0, i), { sceneId, repeats }, ...a.slice(i)]; });
 export const removeFromSong = (i: number) => setArr((a) => a.filter((_, j) => j !== i));
 export const patchSongEntry = (i: number, patch: Partial<ArrangementEntry>) => setArr((a) => a.map((e, j) => (j === i ? { ...e, ...patch } : e)));
 export function moveSongEntry(i: number, dir: -1 | 1) {
@@ -82,18 +85,19 @@ export function jumpTarget(arr: ArrangementEntry[], at: SongPos, sceneId: string
 
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Start the arrangement from the top. */
-export async function playSong() {
+/** Start the arrangement from entry `from` (the top by default). */
+export async function playSong(from = 0) {
   const s = store.get();
   const arr = cleanArrangement(s.project.arrangement, s.project.scenes);
   if (!arr.length) { toast('Add scenes to the song first'); return; }
+  const index = Math.max(0, Math.min(arr.length - 1, from));
   if (s.ui.playing) stop();
   clearTimeout(stopTimer);
-  updateUi({ sceneId: arr[0].sceneId, queuedSceneId: null });
+  updateUi({ sceneId: arr[index].sceneId, queuedSceneId: null });
   await play();
   // set after play(): while stopped, the watcher below clears arrange mode
-  updateUi({ arrangeAt: { index: 0, pass: 0 } });
-  queueAfter(arr, { index: 0, pass: 0 });
+  updateUi({ arrangeAt: { index, pass: 0 } });
+  queueAfter(arr, { index, pass: 0 });
 }
 
 export function stopSong() {
