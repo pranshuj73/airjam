@@ -109,6 +109,9 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 16px; border-radius:
 input[type='range']:disabled { opacity: 0.35; cursor: default; }
 input[type='range'][data-kb-focus]::-webkit-slider-thumb { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
 input[type='range'][data-kb-focus]::-moz-range-thumb { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+input[type='range'][data-kb-focus] { outline: none; box-shadow: none; }
+input[type='range'][data-kb-focus]::-webkit-slider-runnable-track { background: var(--acc); }
+input[type='range'][data-kb-focus]::-moz-range-track { background: var(--acc); }
 
 /* checkboxes are square LEDs */
 input[type='checkbox'] {
