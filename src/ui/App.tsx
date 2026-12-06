@@ -1,10 +1,8 @@
 import { DEFAULT_SIDECHAIN } from '../audio/engine';
 import { useEffect, useRef, useState } from 'react';
-import {
-  cycleBank, cycleFocus, toggleArp, cycleLiveParam, engineIfStarted, padDown, padUp, queueScene, setBpm, setRepeatHeld, tapTempo, setSidechain, startAudio, switchGrid, toggleRecord, togglePlay, undoLayer,
-} from '../controller';
+import { engineIfStarted, setBpm, setSidechain, startAudio, tapTempo, toggleRecord, togglePlay } from '../controller';
 import { exportBundle, exportTrackWav, readBundle } from '../export';
-import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS, padForCode } from '../keymap';
+import { CONTROL_KEYS, CONTROL_LABELS, GRID_LABELS } from '../keymap';
 import { newProject, store, toast, updatePrefs, updateProject, updateUi, useStore } from '../store';
 import { CalibrateModal } from './Calibrate';
 import { ChopEditor } from './ChopEditor';
@@ -16,74 +14,11 @@ import { Mixer } from './Mixer';
 import { Scenes } from './Scenes';
 import { Song } from './Song';
 import { Timeline } from './Timeline';
+import { useKeyboard } from './keyboard';
+import { WhichKey } from './WhichKey';
 import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synth';
 
 const SUSTAINING = INSTRUMENT_IDS.filter((id) => instrumentSustain(id) !== 'oneshot').map((id) => instrumentName(id).toLowerCase()).join(', ');
-
-/** Text fields own the keyboard while focused. Every other control hands it back to the pads. */
-const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'file'].includes(t.type));
-
-/** Once a dropdown, slider, checkbox or button has been used, drop its focus so pad keys work straight away. */
-const releaseFocus = (e: Event) => {
-  const t = e.target;
-  if (!(t instanceof HTMLElement) || t !== document.activeElement || isTyping(t)) return;
-  if (e.type === 'click' && t instanceof HTMLSelectElement) return; // the click that opens a dropdown
-  t.blur();
-};
-
-function useKeyboard() {
-  useEffect(() => {
-    const wake = () => void startAudio();
-    addEventListener('pointerdown', wake, { once: true });
-    addEventListener('keydown', wake, { once: true });
-    const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const ui = store.get().ui;
-      // a popup owns the keyboard: nothing reaches pads or transport underneath
-      if (ui.modal) {
-        if (e.code === 'Escape') { e.preventDefault(); updateUi({ modal: null }); }
-        else if (ui.modal === 'help') e.preventDefault();
-        return;
-      }
-      if (e.code === 'F1') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
-      if (isTyping(e.target)) {
-        // Enter or Escape finishes typing (BPM, names) and gives the keys back to the pads
-        if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
-        return;
-      }
-      // pads first: Shift + pad is an accent, so Shift + / must hit the pad, not open help
-      const pad = padForCode(e.code);
-      if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad, e.shiftKey); return; }
-      if (e.key === '?') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
-      if (e.code === 'KeyH') { e.preventDefault(); setRepeatHeld(true); return; }
-      if (e.repeat) return;
-      const actions: Partial<Record<keyof typeof CONTROL_KEYS, () => void>> = {
-        Tab: switchGrid, Minus: () => cycleBank(-1), Equal: () => cycleBank(1), Space: () => void togglePlay(),
-        Enter: () => void toggleRecord(), Backspace: undoLayer, ArrowUp: () => cycleBank(-1), ArrowDown: () => cycleBank(1), ArrowLeft: () => queueScene(-1), ArrowRight: () => queueScene(1), KeyG: cycleFocus, KeyT: () => cycleLiveParam(-1), KeyY: () => cycleLiveParam(1), KeyN: () => toggleArp(),
-        KeyB: tapTempo,
-      };
-      const fn = actions[e.code as keyof typeof CONTROL_KEYS];
-      if (fn) { e.preventDefault(); fn(); }
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === 'KeyH') setRepeatHeld(false);
-      const pad = padForCode(e.code);
-      if (pad) padUp(pad.grid, pad.pad);
-    };
-    // release everything if focus is lost mid-press
-    const blur = () => { setRepeatHeld(false); for (const g of [0, 1] as const) for (let i = 0; i < 16; i++) padUp(g, i); };
-    addEventListener('keydown', down);
-    addEventListener('keyup', up);
-    addEventListener('blur', blur);
-    addEventListener('change', releaseFocus);
-    addEventListener('click', releaseFocus);
-    return () => {
-      removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);
-      removeEventListener('change', releaseFocus); removeEventListener('click', releaseFocus);
-    };
-  }, []);
-}
 
 function Header() {
   const ui = useStore((s) => s.ui);
@@ -228,6 +163,7 @@ export function App() {
       </main>
       {chop && <ChopEditor />}
       {msg && <div className="toast" role="status">{msg}</div>}
+      <WhichKey />
       <HelpModal />
       <CalibrateModal />
     </div>
