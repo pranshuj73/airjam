@@ -19,25 +19,5 @@ export function padForCode(code: string): { grid: GridIndex; pad: number } | nul
   return null;
 }
 
-export const CONTROL_KEYS = {
-  Tab: 'switch active grid',
-  Minus: 'previous bank (kit) on active grid',
-  Equal: 'next bank (kit) on active grid',
-  Space: 'play / stop',
-  Enter: 'record a new layer / stop recording',
-  Backspace: 'undo last layer',
-  ArrowUp: 'previous bank (kit) on active grid',
-  ArrowDown: 'next bank (kit) on active grid',
-  ArrowLeft: 'queue previous scene',
-  ArrowRight: 'queue next scene',
-  KeyG: 'cycle gesture focus (master → grid → layers)',
-  KeyT: 'previous live parameter (one-hand mode)',
-  KeyY: 'next live parameter (one-hand mode)',
-  KeyN: 'arpeggiator on/off for the active grid\'s melodic kit',
-  KeyH: 'hold with pads: note repeat at the repeat rate',
-  KeyB: 'tap tempo',
-} as const;
-
-export const CONTROL_LABELS: Record<keyof typeof CONTROL_KEYS, string> = {
-  Tab: 'Tab', Minus: '-', Equal: '=', Space: 'Space', Enter: 'Enter', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', KeyG: 'G', KeyT: 'T', KeyY: 'Y', KeyN: 'N', KeyH: 'H', KeyB: 'B',
-};
+// Every other key lives in the command registry (src/commands.ts) and the keyboard state
+// machine (src/ui/keyboard.ts).

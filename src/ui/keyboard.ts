@@ -87,7 +87,7 @@ export function useKeyboard() {
         if (ui.modal === 'help') e.preventDefault();
         return;
       }
-      if (ui.kb.mode === 'palette') { if (e.code === 'Escape') toPlay(); return; }
+      if (ui.kb.mode === 'palette') return; // Palette.tsx handles its own keys
       if (e.code === 'F1') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       if (isTyping(e.target)) {
         // Enter or Escape finishes typing and gives the keys back
