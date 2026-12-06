@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanArrangement, nextPos, songBeats, songScenes } from './arrange';
+import { cleanArrangement, jumpTarget, nextPos, songBeats, songScenes } from './arrange';
 import type { ArrangementEntry, Project, Scene } from './types';
 
 const scene = (id: string, bars: Scene['bars'] = 2): Scene => ({ id, name: id, bars, layers: [], redo: [] });
@@ -38,5 +38,19 @@ describe('song length', () => {
     } as unknown as Project;
     expect(songBeats(p)).toBe(2 * 4 * 2 + 4 * 4);
     expect(songScenes(p).repeats).toEqual([2, 1]);
+  });
+});
+
+describe('jumping by hand', () => {
+  const arr: ArrangementEntry[] = [{ sceneId: 'a', repeats: 2 }, { sceneId: 'b', repeats: 1 }, { sceneId: 'a', repeats: 1 }, { sceneId: 'c', repeats: 4 }];
+  it('goes to the next entry for that scene', () => {
+    expect(jumpTarget(arr, { index: 0, pass: 1 }, 'a')).toEqual({ index: 2, pass: 0 });
+    expect(jumpTarget(arr, { index: 1, pass: 0 }, 'c')).toEqual({ index: 3, pass: 0 });
+  });
+  it('wraps to the top of the song', () => {
+    expect(jumpTarget(arr, { index: 3, pass: 0 }, 'b')).toEqual({ index: 1, pass: 0 });
+  });
+  it('returns null for a scene not in the song', () => {
+    expect(jumpTarget(arr, { index: 0, pass: 0 }, 'z')).toBeNull();
   });
 });

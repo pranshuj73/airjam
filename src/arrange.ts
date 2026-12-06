@@ -54,12 +54,30 @@ export function moveSongEntry(i: number, dir: -1 | 1) {
 
 // ---------- playback ----------
 
+/** The queue the song itself last set, to tell it apart from one you queue by hand. */
+let songQueued: string | null = null;
+/** A scene you queued by hand during the song: the song jumps there and carries on from it. */
+let jumpTo: SongPos | null = null;
+
 /** Queue (or clear) the scene for the loop after `pos`. */
 function queueAfter(arr: ArrangementEntry[], pos: SongPos) {
   const n = nextPos(arr, pos);
   const want = n ? arr[n.index].sceneId : null;
   const s = store.get();
-  updateUi({ queuedSceneId: want && want !== s.ui.sceneId ? want : null });
+  songQueued = want && want !== s.ui.sceneId ? want : null;
+  updateUi({ queuedSceneId: songQueued });
+}
+
+/**
+ * Where the song continues when you queue `sceneId` by hand from `at`: the next entry for that
+ * scene (searching forward, then from the top), or null if the scene isn't in the song.
+ */
+export function jumpTarget(arr: ArrangementEntry[], at: SongPos, sceneId: string): SongPos | null {
+  for (let k = 1; k <= arr.length; k++) {
+    const i = (at.index + k) % arr.length;
+    if (arr[i].sceneId === sceneId) return { index: i, pass: 0 };
+  }
+  return null;
 }
 
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
@@ -89,7 +107,8 @@ loopListeners.add((cycleStart) => {
   const at = s.ui.arrangeAt;
   if (!at) return;
   const arr = cleanArrangement(s.project.arrangement, s.project.scenes);
-  const pos = nextPos(arr, at);
+  const pos = jumpTo ?? nextPos(arr, at);
+  jumpTo = null;
   if (!pos) {
     // the song is over: stop on the bar line that just got scheduled
     const wait = Math.max(0, cycleStart - getEngine().ctx.currentTime);
@@ -104,5 +123,22 @@ loopListeners.add((cycleStart) => {
 // Leaving playback (Space, stop button) leaves arrange mode too.
 store.subscribe(() => {
   const u = store.get().ui;
-  if (!u.playing && u.arrangeAt) { clearTimeout(stopTimer); updateUi({ arrangeAt: null }); }
+  if (!u.playing && u.arrangeAt) { clearTimeout(stopTimer); jumpTo = null; updateUi({ arrangeAt: null }); }
+});
+
+// Queuing a scene by hand (arrow keys, scene list) during the song is respected: the song jumps
+// to that scene's next entry and continues from there. A scene that isn't in the song leaves
+// arrange mode, and the looper takes over.
+let lastQueued: string | null = null;
+store.subscribe(() => {
+  const s = store.get();
+  const q = s.ui.queuedSceneId;
+  if (q === lastQueued) return;
+  lastQueued = q;
+  const at = s.ui.arrangeAt;
+  if (!at || !q || q === songQueued) return;
+  const arr = cleanArrangement(s.project.arrangement, s.project.scenes);
+  jumpTo = jumpTarget(arr, at, q);
+  if (jumpTo) clearTimeout(stopTimer); // a jump near the end keeps the song going
+  if (!jumpTo) { clearTimeout(stopTimer); updateUi({ arrangeAt: null }); toast('Left song mode: that scene isn\'t in the song'); }
 });
