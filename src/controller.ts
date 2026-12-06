@@ -7,6 +7,7 @@ import { ACCENT_VEL, DEFAULT_VEL, inferLoop, liveGain, swung, tapBpm, velocityGa
 import { kitSignature, renderKit, uid } from './kits';
 import { hintPads, projectKey } from './harmony';
 import { DEFAULT_ARP, isArpKit } from './arp';
+import { playAudioPass, silencedAudioLayers, stopAudioLayers, trackLive } from './audioLayers';
 import { prepareArpNotes, scheduleArpHold, startLiveArp, stopLiveArp } from './arpPlayer';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
@@ -450,6 +451,13 @@ function tick() {
           }
           playbackFlash(ev, raw.id === s.ui.recordingLayerId ? 'live' : layerIndex.get(raw.id)!, t, t + (pad.mode === 'hold' ? Math.max(0.09, ev.dur * beatDur) : 0.12));
         }
+        // audio layers (ADR 0014): the take's segments that start in this window
+        const buf = l.audio && !silencedAudioLayers.has(l.id) ? samples.get(l.audio.sampleId) : undefined;
+        if (l.audio && buf) {
+          const dest = e.graph.vocal.layer(l.id);
+          dest.gain.value = l.volume * liveBusValue(l.id, 'volume');
+          trackLive(playAudioPass({ ctx: e.ctx, buf, dest, layer: l.audio, cycleStart: startAt, L, spb: beatDur, from, to }));
+        }
       }
     }
 
@@ -484,6 +492,7 @@ export function stop() {
   if (store.get().ui.recordingLayerId) stopRecording();
   updateUi({ playing: false, recording: 'off', beat: 0, queuedSceneId: null });
   engine?.graph.stopAll();
+  stopAudioLayers();
   // clicks already queued in the look-ahead window would tick after the stop
   for (const c of pendingClicks) if (c.at > (engine?.ctx.currentTime ?? 0)) { try { c.src.stop(); } catch { /* not started */ } }
   pendingClicks.clear();

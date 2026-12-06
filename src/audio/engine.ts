@@ -3,6 +3,7 @@
 import type { GridIndex, Kit, LiveParam, Mix, PadSettings } from '../types';
 import { buildFx, buildOutput, delaySeconds, GridSends, type FxReturns } from './fx';
 import { instrumentPlayback } from './synth';
+import { VocalChannel } from './vocalChain';
 
 /** Release for voices without their own (drums, chops). */
 const DEFAULT_RELEASE = 0.03;
@@ -71,6 +72,8 @@ export class Graph {
   /** the limited final signal (what reaches the speakers) */
   readonly final: AudioNode;
   readonly sends: GridSends;
+  /** audio layers and the mic monitor (ADR 0014) */
+  readonly vocal: VocalChannel;
   private fx: FxReturns;
   private voices = new Set<Voice>();
   /** semitone offsets */
@@ -88,6 +91,7 @@ export class Graph {
     this.master = new Bus(ctx, this.out, this.fx.input);
     this.grids = [new Bus(ctx, this.master.input, this.fx.input), new Bus(ctx, this.master.input, this.fx.input)];
     this.sends = new GridSends(ctx, [this.grids[0].filter, this.grids[1].filter], this.fx);
+    this.vocal = new VocalChannel(ctx, this.master.input, this.fx);
   }
 
   setBpm(bpm: number) { this.bpm = bpm; this.fx.delay.delayTime.setTargetAtTime(delaySeconds(bpm), this.ctx.currentTime, 0.05); }
