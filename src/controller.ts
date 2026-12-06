@@ -4,6 +4,7 @@ import { get } from 'idb-keyval';
 import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
+import { projectKey } from './harmony';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
@@ -49,22 +50,23 @@ export function ensureBuffers(): Promise<void> {
   rendering = rendering.then(async () => {
     const e = getEngine();
     const { project } = store.get();
+    const key = projectKey(project);
     await Promise.all(project.kits.map(async (kit) => {
-      const sig = kitSignature(kit, project.chops) + ':' + project.samples.length;
+      const sig = kitSignature(kit, project.chops, key) + ':' + project.samples.length;
       if (signatures.get(kit.id) === sig && e.buffers.has(kit.id)) return;
       signatures.set(kit.id, sig);
-      e.buffers.set(kit.id, await renderKit(e.ctx, kit, project.chops, samples));
+      e.buffers.set(kit.id, await renderKit(e.ctx, kit, project.chops, samples, key));
     }));
   }).catch((err) => { console.error(err); toast('Sound rendering failed'); });
   return rendering;
 }
 
-// Re-render when kits or chops change.
-let lastKits: Project['kits'] | null = null, lastChops: Project['chops'] | null = null;
+// Re-render when kits, chops or the project key change.
+let lastKits: Project['kits'] | null = null, lastChops: Project['chops'] | null = null, lastKey: Project['key'] | null = null;
 store.subscribe(() => {
   const s = store.get();
-  if (!engine || (s.project.kits === lastKits && s.project.chops === lastChops)) return;
-  lastKits = s.project.kits; lastChops = s.project.chops;
+  if (!engine || (s.project.kits === lastKits && s.project.chops === lastChops && s.project.key === lastKey)) return;
+  lastKits = s.project.kits; lastChops = s.project.chops; lastKey = s.project.key;
   ensureBuffers();
 });
 

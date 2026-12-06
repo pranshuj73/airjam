@@ -31,9 +31,17 @@ export interface DrumKit extends KitBase {
 export interface MelodicKit extends KitBase {
   kind: 'melodic';
   instrument: InstrumentId;
+  /** @deprecated kits follow Project.key (ADR 0011); only read when migrating old projects */
+  tonic?: string;
+  /** @deprecated see tonic */
+  scale?: string;
+  mode: MelodicMode;
+}
+
+/** The one key and scale every melodic kit in a project plays in. */
+export interface ProjectKey {
   tonic: string; // e.g. "C"
   scale: string; // mode name: ionian, aeolian, dorian, ...
-  mode: MelodicMode;
 }
 
 export interface Chop {
@@ -100,6 +108,8 @@ export interface Project {
   metronome: boolean;
   /** sidechain duck depth 0..1 (missing = default) */
   sidechain?: number;
+  /** key every melodic kit plays in (missing in old projects: see harmony.ts projectKey) */
+  key?: ProjectKey;
   kits: Kit[];
   /** kit id loaded on each grid (the grid's bank) */
   gridKits: [string, string];

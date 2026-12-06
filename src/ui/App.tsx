@@ -9,6 +9,7 @@ import { newProject, store, toast, updateProject, updateUi, useStore } from '../
 import { ChopEditor } from './ChopEditor';
 import { Grid } from './Grid';
 import { Inspector } from './Inspector';
+import { KeyPicker } from './KeyPicker';
 import { Live } from './Live';
 import { Scenes } from './Scenes';
 import { Timeline } from './Timeline';
@@ -121,6 +122,7 @@ function Header() {
         <label>BPM <input type="number" min={50} max={200} value={project.bpm} onChange={(e) => setBpm(+e.target.value)} /></label>
         <label><input type="checkbox" checked={project.metronome} onChange={(e) => updateProject((p) => ({ ...p, metronome: e.target.checked }))} /> Click</label>
         <label title="How hard kick pads duck the other grid (sidechain pump)">Sidechain <input type="range" min={0} max={1} step={0.05} value={project.sidechain ?? DEFAULT_SIDECHAIN} onChange={(e) => setSidechain(+e.target.value)} /></label>
+        <KeyPicker />
       </div>
       <span className="latency">{latency}</span>
       <button onClick={() => updateUi({ modal: 'chopEditor' })} title="Import audio and chop it onto pads">Import &amp; chop</button>

@@ -13,7 +13,8 @@
 - **Grid**: One of the two 4x4 blocks of pads, on the left or right side of the keyboard.
 - **Bank**: The kit currently loaded on a grid. Bank keys switch the active grid's kit.
 - **User kit**: A kit built from the user's chops.
-- **Chord mode / Note mode**: A melodic kit's mode. In chord mode each pad plays a chord from the kit's key and scale. In note mode each pad plays a single scale note.
+- **Project key**: The one key and scale (for example A aeolian) that every melodic kit in a project plays in, so the two grids never clash. Set in the top bar.
+- **Chord mode / Note mode**: A melodic kit's mode. In chord mode each pad plays a chord from the project key. In note mode each pad plays a single note of the project key's scale.
 - **Track**: A list of scenes played at one BPM.
 - **Scene**: A stack of loop layers that share one length. You switch between scenes, and a queued scene starts at the end of the current loop.
 - **Layer**: One recorded pass of pad hits inside a scene.

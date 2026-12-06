@@ -1,10 +1,9 @@
 import { Mode, Note } from 'tonal';
+import { projectKey } from '../harmony';
 import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
 import type { InstrumentId, Kit, PadSettings } from '../types';
-
-const TONICS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 function patchKit(id: string, fn: (k: Kit) => Kit) {
   updateProject((p) => ({ ...p, kits: p.kits.map((k) => (k.id === id ? fn(k) : k)) }));
@@ -15,6 +14,7 @@ export function Inspector() {
   const ui = useStore((s) => s.ui);
   const grid = ui.selectedPad?.grid ?? ui.activeGrid;
   const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
+  const key = projectKey(project);
   const padIdx = ui.selectedPad?.grid === grid ? ui.selectedPad.pad : null;
   const pad = padIdx !== null ? kit.pads[padIdx] : null;
 
@@ -57,19 +57,9 @@ export function Inspector() {
               <option value="note">Single notes (note mode)</option>
             </select>
           </label>
-            <div className="row">
-              <label>Key
-                <select value={kit.tonic} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, tonic: e.target.value }))}>
-                  {TONICS.map((t) => <option key={t}>{t}</option>)}
-                </select>
-              </label>
-              <label>Scale
-                <select value={kit.scale} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, scale: e.target.value }))}>
-                  {Mode.names().filter((m) => m !== 'locrian').map((m) => <option key={m}>{m}</option>)}
-                </select>
-              </label>
-            </div>
-          <p className="hint">Notes in key: {Mode.notes(kit.scale, kit.tonic).map((n) => Note.pitchClass(n)).join(' ')}</p>
+          <p className="hint">
+            Plays in the project key, {key.tonic} {key.scale} (set it in the top bar): {Mode.notes(key.scale, key.tonic).map((n) => Note.pitchClass(n)).join(' ')}
+          </p>
         </>
       )}
 

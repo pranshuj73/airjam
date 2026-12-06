@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
 import { quantizedTime, samples } from './controller';
 import { renderKit } from './kits';
+import { migrateProject, projectKey } from './harmony';
 import { sampleKey, store } from './store';
 import type { Layer, Project, Scene } from './types';
 
@@ -47,7 +48,7 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
   const bufs = new Map<string, (AudioBuffer | null)[]>();
-  for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples));
+  for (const kit of project.kits) bufs.set(kit.id, await renderKit(ctx, kit, project.chops, samples, projectKey(project)));
   let t0 = 0;
   for (const sc of scenes) {
     const L = sc.bars * 4;
@@ -130,5 +131,5 @@ export async function readBundle(file: File): Promise<Project> {
     const bytes = files[`samples/${s.id}`];
     if (bytes) await set(sampleKey(s.id), bytes.slice().buffer);
   }
-  return project;
+  return migrateProject(project);
 }

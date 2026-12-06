@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { get, set } from 'idb-keyval';
 import { defaultKits, uid } from './kits';
+import { migrateProject, NEW_PROJECT_KEY } from './harmony';
 import type { FocusTarget, GridIndex, LiveParam, Prefs, Project, Scene } from './types';
 import { DEFAULT_LIVE, type LiveValues } from './audio/engine';
 
@@ -16,6 +17,7 @@ export function newProject(): Project {
     name: 'Untitled jam',
     bpm: 100,
     metronome: true,
+    key: NEW_PROJECT_KEY,
     kits,
     gridKits: [kits[0].id, kits[2].id],
     scenes: [newScene()],
@@ -114,7 +116,8 @@ export const sampleKey = (id: string) => `airjam:sample:${id}`;
 
 export async function loadPersisted() {
   try {
-    const [project, prefs] = await Promise.all([get<Project>(PROJECT_KEY), get<Prefs>(PREFS_KEY)]);
+    const [saved, prefs] = await Promise.all([get<Project>(PROJECT_KEY), get<Prefs>(PREFS_KEY)]);
+    const project = saved && migrateProject(saved);
     store.set((s) => ({
       ...s,
       loaded: true,

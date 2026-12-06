@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { FALLBACK_KEY, migrateProject, projectKey } from './harmony';
+import type { Kit, Project } from './types';
+
+const melodic = (tonic?: string, scale?: string): Kit =>
+  ({ id: 'm', kind: 'melodic', name: 'k', instrument: 'keys', mode: 'chord', pads: [], tonic, scale });
+const drums: Kit = { id: 'd', kind: 'drums', name: 'd', source: 'synth-808', pads: [] };
+
+describe('projectKey', () => {
+  it('uses the project key when set', () => {
+    expect(projectKey({ key: { tonic: 'D', scale: 'dorian' }, kits: [melodic('A', 'aeolian')] })).toEqual({ tonic: 'D', scale: 'dorian' });
+  });
+  it('borrows the first melodic kit key from old projects', () => {
+    expect(projectKey({ kits: [drums, melodic('E', 'ionian'), melodic('A', 'aeolian')] })).toEqual({ tonic: 'E', scale: 'ionian' });
+  });
+  it('falls back to C aeolian', () => {
+    expect(projectKey({ kits: [drums, melodic()] })).toEqual(FALLBACK_KEY);
+  });
+});
+
+describe('migrateProject', () => {
+  it('fills in a missing key and leaves an existing one alone', () => {
+    const old = { kits: [melodic('G', 'mixolydian')] } as unknown as Project;
+    expect(migrateProject(old).key).toEqual({ tonic: 'G', scale: 'mixolydian' });
+    const fresh = { key: { tonic: 'C', scale: 'ionian' }, kits: [] } as unknown as Project;
+    expect(migrateProject(fresh)).toBe(fresh);
+  });
+});
