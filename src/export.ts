@@ -2,6 +2,8 @@
 import { get, set } from 'idb-keyval';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { DEFAULT_SIDECHAIN, Graph } from './audio/engine';
+import { DEFAULT_MIX } from './audio/fx';
+import { songScenes } from './arrange';
 import { quantizedTime, samples } from './controller';
 import { renderKit } from './kits';
 import { migrateProject, projectKey } from './harmony';
@@ -43,12 +45,14 @@ const safe = (s: string) => s.replace(/[^\w-]+/g, '_');
  * Offline render: scenes in order, each looped `repeats` times. No gestures.
  * `onlyLayer` renders a single layer (a stem).
  */
-export async function renderScenes(project: Project, scenes: Scene[], repeats = 2, onlyLayer?: string): Promise<AudioBuffer> {
+export async function renderScenes(project: Project, scenes: Scene[], repeatsArg: number | number[] = 2, onlyLayer?: string): Promise<AudioBuffer> {
   const spb = 60 / project.bpm;
-  const total = scenes.reduce((t, sc) => t + sc.bars * 4 * spb * repeats, 0) + 2.5; // tail
+  const reps = (i: number) => (Array.isArray(repeatsArg) ? repeatsArg[i] : repeatsArg);
+  const total = scenes.reduce((t, sc, i) => t + sc.bars * 4 * spb * reps(i), 0) + 2.5; // tail
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SR), SR);
   const graph = new Graph(ctx, project.bpm);
   graph.sidechain = project.sidechain ?? DEFAULT_SIDECHAIN;
+  graph.setMix(project.mix ?? DEFAULT_MIX, 0);
   const bufs = new Map<string, (AudioBuffer | null)[]>();
   const key = projectKey(project);
   for (const kit of project.kits) {
@@ -56,7 +60,8 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
     if (isArpKit(kit)) await prepareArpNotes(kit, key);
   }
   let t0 = 0;
-  for (const sc of scenes) {
+  for (const [si, sc] of scenes.entries()) {
+    const repeats = reps(si);
     const L = sc.bars * 4;
     const solo = sc.layers.some((l) => l.solo);
     const layers: Layer[] = sc.layers.filter((l) => (onlyLayer ? l.id === onlyLayer : !l.muted && (!solo || l.solo)));
@@ -85,9 +90,12 @@ export async function renderScenes(project: Project, scenes: Scene[], repeats = 
   return ctx.startRendering();
 }
 
+/** The whole track: the song arrangement if there is one, otherwise every scene twice. */
 export async function exportTrackWav() {
   const p = store.get().project;
-  download(encodeWav(await renderScenes(p, p.scenes)), `${safe(p.name)}.wav`);
+  const song = songScenes(p);
+  const buf = song.scenes.length ? await renderScenes(p, song.scenes, song.repeats) : await renderScenes(p, p.scenes);
+  download(encodeWav(buf), `${safe(p.name)}.wav`);
 }
 
 export async function exportSceneWav(sceneId: string) {

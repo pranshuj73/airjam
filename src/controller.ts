@@ -202,6 +202,8 @@ let startAt = 0; // ctx time of beat 0 of the current loop cycle
 let scheduledUntil = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 const LOOKAHEAD = 0.12;
+/** Called as each new loop cycle is scheduled, with its start (ctx time), after any queued scene launched. */
+export const loopListeners = new Set<(cycleStart: number) => void>();
 
 const spb = () => 60 / store.get().project.bpm;
 export const loopBeats = (sc: Scene = currentScene()) => sc.bars * 4;
@@ -322,6 +324,7 @@ function tick() {
         updateUi({ sceneId: q, queuedSceneId: null });
         sc = currentScene();
       }
+      for (const f of loopListeners) f(startAt);
     }
   }
   updateUi({ beat: positionBeats() });

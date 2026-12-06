@@ -95,6 +95,8 @@ export interface Layer {
   solo: boolean;
   volume: number;
   quantize: QuantizeGrid;
+  /** id of the starter groove this layer came from (grooves.ts), if any */
+  starter?: string;
 }
 
 export type Bars = 1 | 2 | 4 | 8;
@@ -108,6 +110,18 @@ export interface Scene {
   redo: Layer[];
 }
 
+/** One step of the song order: a scene played `repeats` loops in a row. */
+export interface ArrangementEntry {
+  sceneId: string;
+  repeats: number;
+}
+
+/** Per-grid send levels (0..1), indexed by grid. */
+export interface Mix {
+  reverb: [number, number];
+  delay: [number, number];
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -117,10 +131,14 @@ export interface Project {
   sidechain?: number;
   /** key every melodic kit plays in (missing in old projects: see harmony.ts projectKey) */
   key?: ProjectKey;
+  /** reverb/delay sends per grid (missing = DEFAULT_MIX) */
+  mix?: Mix;
   kits: Kit[];
   /** kit id loaded on each grid (the grid's bank) */
   gridKits: [string, string];
   scenes: Scene[];
+  /** song order for arrange mode (missing/empty = no arrangement) */
+  arrangement?: ArrangementEntry[];
   samples: SampleMeta[];
   chops: Chop[];
 }

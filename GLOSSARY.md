@@ -20,4 +20,8 @@
 - **Track**: A list of scenes played at one BPM.
 - **Scene**: A stack of loop layers that share one length. You switch between scenes, and a queued scene starts at the end of the current loop.
 - **Layer**: One recorded pass of pad hits inside a scene.
+- **Arrangement** (arrange mode, the song): An ordered list of scenes, each played for a number of loops, that plays from top to bottom and then stops. Exporting the track renders the arrangement.
+- **Starter groove**: A built-in pattern, made only from built-in kits, that drops into a scene as a new layer so a jam never starts from silence.
+- **Resample**: Bouncing one loop of a scene to audio and adding it as a sample, ready to chop.
+- **Send**: How much of a grid goes to the shared reverb or delay. Set per grid in the mix.
 - **Sidechain**: Ducking one grid when a sidechain-trigger pad (kicks by default) is hit on the other grid, so it pumps in time with the beat. Depth is set per project.

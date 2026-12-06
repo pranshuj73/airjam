@@ -38,6 +38,10 @@ Use Chrome or Firefox. The camera needs `localhost` or HTTPS. On Linux, if pads 
 - **Arpeggiator**: press `N` (or pick a pattern in the kit panel) and holding a chord pad plays its notes one at a time, in time with the beat. Choose up, down, up-down or random at 1/8, 1/16 or 1/8 triplets. Click a pad to edit its gain, pitch, pan, trigger mode (one-shot / hold) and choke group.
 - **Your own samples**: File → *Import & chop samples*. Drop in audio (up to 10 minutes) and drag on the waveform to mark chops. Chops fill a *user kit*, and you can drag a chop chip onto a pad to move it.
 - **Scenes and layers**: a track is a list of scenes, and each scene is a stack of same-length loop layers. Layers store pad hits, not audio. Each layer has mute, solo, volume and quantize controls.
+- **Starter grooves**: Scenes → *+ Starter groove…* drops a ready-made pattern (four on the floor, boom bap, trap, lo-fi, or chords + bass) into the current scene as a new layer, using the built-in kits. Jam over it, mute it, or delete it.
+- **Mix**: per-grid reverb and delay sends (the delay is locked to the tempo). The master output runs through a limiter and a soft ceiling, so it never clips, live or in exports.
+- **Resample**: Scenes → *Resample → chop* bounces one loop of the scene to a new sample and opens it in the chop editor.
+- **Song (arrange mode)**: line scenes up in the Song panel, each with a number of loops, then *Play song*. Each scene starts on the bar line after the previous one finishes, and playback stops at the end.
 
 ## Gestures
 
@@ -59,7 +63,7 @@ The **right hand** sets the selected parameter by how open it is: a closed fist 
 - The project autosaves in the browser (IndexedDB). There is one working project.
 - File → **Export project (.airjam)** saves a zip with the project and your imported audio. **Open project** loads one, after asking whether to export the current project first.
 - Audio export:
-  - **Export track (WAV)**: every scene in order, offline render.
+  - **Export track (WAV)**: the song arrangement if there is one, otherwise every scene in order twice. Offline render.
   - **Export scene WAV** and **Export stems** (one WAV per layer).
   - **Record performance** in the Live controls panel (WebM, gestures included).
 
@@ -70,6 +74,11 @@ src/
   audio/engine.ts   buses, voices, choke groups (plain Web Audio)
   audio/synth.ts    built-in drum kits + instruments, rendered offline
   audio/chops.ts    chop slicing, waveform peaks
+  audio/fx.ts       delay/reverb returns, per-grid sends, output limiter
+  arrange.ts        song order (arrange mode) playback
+  grooves.ts        starter grooves
+  resample.ts       bounce a scene to a sample
+  mix.ts            mix settings → engine
   theory.ts         chord/note sets (tonal.js)
   kits.ts           default kits, pad content
   controller.ts     pads, looper/scenes, live parameters

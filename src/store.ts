@@ -54,6 +54,8 @@ export interface UiState {
   modal: 'help' | 'chopEditor' | null;
   liveRecording: boolean;
   toast: string | null;
+  /** arrange mode: the song step playing now, or null when not playing the arrangement */
+  arrangeAt: { index: number; pass: number } | null;
 }
 
 export interface State {
@@ -87,6 +89,7 @@ export const store = createStore({
     activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
     playing: false, recording: 'off', recordingLayerId: null, beat: 0, litPads: [], litBy: {}, hints: null, live: { ...DEFAULT_LIVE }, liveSelected: null,
     focus: { kind: 'master' }, camera: 'off', cameraInfo: '', modal: null, liveRecording: false, toast: null,
+    arrangeAt: null,
   },
 });
 
