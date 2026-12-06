@@ -30,6 +30,12 @@ const releaseFocus = (e: Event) => {
   t.blur();
 };
 
+/**
+ * Escape by meaning, not by physical key: with Caps remapped to Escape (xkb caps:escape /
+ * caps:swapescape), `code` stays 'CapsLock' while `key` is 'Escape'.
+ */
+const isEsc = (e: KeyboardEvent) => e.key === 'Escape';
+
 /** Direct keys in PLAY mode (KeyboardEvent.code → action). */
 const PLAY_KEYS: Record<string, () => void> = {
   Backquote: () => void togglePlay(),
@@ -55,7 +61,7 @@ const closeLeader = () => updateUi((u) => ({ kb: { mode: u.kb.panel ? 'panel' : 
 function leaderKey(e: KeyboardEvent) {
   e.preventDefault();
   const { seq } = store.get().ui.kb;
-  if (e.code === 'Escape') return closeLeader();
+  if (isEsc(e)) return closeLeader();
   if (e.code === 'Backspace') return seq ? updateUi((u) => ({ kb: { ...u.kb, seq: seq.slice(0, -1) } })) : closeLeader();
   if (e.key.length !== 1) return; // Shift alone, arrows…
   const next = seq + e.key;
@@ -84,10 +90,10 @@ export function useKeyboard() {
       if (ui.modal) {
         // a text field inside the popup keeps its keys; Enter/Esc hand them back to the popup
         if (isTyping(e.target)) {
-          if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
+          if (e.code === 'Enter' || isEsc(e)) { e.preventDefault(); (e.target as HTMLElement).blur(); }
           return;
         }
-        if (e.code === 'Escape') { e.preventDefault(); updateUi({ modal: null }); return; }
+        if (isEsc(e)) { e.preventDefault(); updateUi({ modal: null }); return; }
         // the leader still works over help and the chop editor (not over calibration, where every key is a tap)
         if (e.code === 'Space' && ui.modal !== 'calibrate') { e.preventDefault(); updateUi({ modal: null }); openLeader(); return; }
         // the popup's own keys, then the generic focus ring over its controls (panelKeys.ts)
@@ -99,14 +105,14 @@ export function useKeyboard() {
       if (e.code === 'F1') { e.preventDefault(); updateUi({ modal: 'help' }); return; }
       if (isTyping(e.target)) {
         // Enter or Escape finishes typing and gives the keys back
-        if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); (e.target as HTMLElement).blur(); }
+        if (e.code === 'Enter' || isEsc(e)) { e.preventDefault(); (e.target as HTMLElement).blur(); }
         return;
       }
       if (ui.kb.mode === 'leader') return leaderKey(e);
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) openLeader(); return; }
 
       if (ui.kb.mode === 'panel' && ui.kb.panel) {
-        if (e.code === 'Escape') { e.preventDefault(); toPlay(); return; }
+        if (isEsc(e)) { e.preventDefault(); toPlay(); return; }
         if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) void togglePlay(); return; }
         if (handlePanelKey(ui.kb.panel, e)) { e.preventDefault(); return; }
         if (padForCode(e.code)) e.preventDefault(); // pads don't play while a panel has the keyboard
@@ -117,7 +123,7 @@ export function useKeyboard() {
       const pad = padForCode(e.code);
       if (pad) { e.preventDefault(); if (!e.repeat) padDown(pad.grid, pad.pad, e.shiftKey); return; }
       if (e.code === 'KeyH') { e.preventDefault(); setRepeatHeld(true); return; }
-      if (e.code === 'Escape') return;
+      if (isEsc(e)) return;
       if (e.repeat) return;
       const fn = PLAY_KEYS[e.code];
       if (fn) { e.preventDefault(); fn(); }
