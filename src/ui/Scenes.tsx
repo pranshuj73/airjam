@@ -1,5 +1,6 @@
 import { launchScene } from '../controller';
 import { exportSceneWav, exportStems } from '../export';
+import { GROOVES, insertGroove } from '../grooves';
 import { uid } from '../kits';
 import { currentScene, newScene, toast, updateProject, updateScene, updateUi, useStore } from '../store';
 import type { Bars } from '../types';
@@ -59,6 +60,18 @@ export function Scenes() {
         </label>
         <button onClick={duplicateScene}>Duplicate</button>
         <button onClick={() => deleteScene(scene.id)} disabled={project.scenes.length <= 1}>Delete</button>
+      </div>
+
+      <div className="row">
+        <select
+          value=""
+          onChange={(e) => { if (e.target.value) insertGroove(e.target.value); }}
+          aria-label="Add a starter groove"
+          title="Drop a ready-made pattern into this scene as a new layer"
+        >
+          <option value="">+ Starter groove…</option>
+          {GROOVES.map((g) => <option key={g.id} value={g.id}>{g.name} · {g.bars} bar{g.bars > 1 ? 's' : ''} · {g.bpm} BPM</option>)}
+        </select>
       </div>
 
       <div className="row">

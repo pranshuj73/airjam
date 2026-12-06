@@ -80,6 +80,8 @@ export interface Layer {
   solo: boolean;
   volume: number;
   quantize: QuantizeGrid;
+  /** id of the starter groove this layer came from (grooves.ts), if any */
+  starter?: string;
 }
 
 export type Bars = 1 | 2 | 4 | 8;
