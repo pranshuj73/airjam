@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { listInputs } from '../audio/mic';
 import { DEFAULT_VOCAL_MIX } from '../audio/vocalChain';
 import { setVocalSend } from '../mix';
-import { useStore } from '../store';
+import { currentScene, useStore } from '../store';
 import type { CleanLevel } from '../types';
 import {
-  changeInput, closeMic, currentMic, DEFAULT_VOCAL_PREFS, learnRoomTone, openMic, setMonitor, toggleSampleTake, useVocalState,
+  changeInput, chopTake, closeMic, currentMic, DEFAULT_VOCAL_PREFS, deleteTake, learnRoomTone, openMic, recordLayerTake,
+  selectTake, setMonitor, stopLayerTake, toggleSampleTake, useVocalState,
 } from '../vocals';
 
 const CLEAN: { v: CleanLevel; label: string; title: string }[] = [
@@ -75,6 +76,8 @@ export function Vocals() {
         </button>
       </div>
 
+      <VocalLayers />
+
       <div className="mixer-grid vocal-sends">
         <span title="Room sound behind the vocal">Reverb</span>
         <input type="range" min={0} max={1} step={0.01} value={vocalMix.reverb} onChange={(e) => setVocalSend('reverb', +e.target.value)} aria-label="Vocal reverb send" />
@@ -82,6 +85,48 @@ export function Vocals() {
         <input type="range" min={0} max={1} step={0.01} value={vocalMix.delay} onChange={(e) => setVocalSend('delay', +e.target.value)} aria-label="Vocal delay send" />
       </div>
     </section>
+  );
+}
+
+/** The current scene's audio layers: record new loops, pick the take that plays. */
+function VocalLayers() {
+  const vs = useVocalState();
+  const layers = useStore((s) => currentScene(s).layers);
+  const names = useStore((s) => s.project.samples);
+  const vocal = layers.filter((l) => l.audio);
+  const rec = vs.layerRec;
+  const nameOf = (id: string) => names.find((x) => x.id === id)?.name.replace(/\.wav$/, '') ?? 'take';
+  const status = rec && (rec.recording ? `Recording take ${rec.pass + 1}… (every loop pass is a take)` : 'Count-in… sing from the next bar');
+  return (
+    <div className="vocal-layers">
+      <div className="vocal-row">
+        {rec
+          ? <button className="rec on" onClick={() => void stopLayerTake()}>■ Stop takes</button>
+          : <button className="rec" onClick={() => void recordLayerTake()} disabled={!!vs.busy}
+            title="Record a vocal loop into a new layer: punches in on the next bar, one take per loop pass">● New vocal layer</button>}
+        {status && <span className="hint">{status}</span>}
+      </div>
+      {vocal.map((l) => (
+        <div key={l.id} className="vocal-layer">
+          <div className="vocal-row">
+            <strong>{l.name}</strong>
+            {!rec && <button onClick={() => void recordLayerTake(l.id)} disabled={!!vs.busy} title="Record more takes on this layer">● More takes</button>}
+          </div>
+          <ul className="vocal-takes" aria-label={`${l.name} takes`}>
+            {l.audio!.takes.map((t) => (
+              <li key={t} className={t === l.audio!.sampleId ? 'current' : ''}>
+                <label>
+                  <input type="radio" name={`take-${l.id}`} checked={t === l.audio!.sampleId} onChange={() => selectTake(l.id, t)} />
+                  {nameOf(t)}
+                </label>
+                <button onClick={() => chopTake(t)} title="Open this take in the chop editor">Chop</button>
+                <button onClick={() => void deleteTake(l.id, t)} title="Delete this take" aria-label="Delete take">✕</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 

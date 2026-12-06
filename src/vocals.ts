@@ -1,15 +1,16 @@
 // Vocals: the mic session, learning the room tone, and turning takes into samples.
 // UI lives in ui/Vocals.tsx; the audio plumbing in audio/mic.ts; pure maths in vocalMath.ts.
 import { useSyncExternalStore } from 'react';
-import { set } from 'idb-keyval';
-import { getEngine, samples, startAudio } from './controller';
+import { del, set } from 'idb-keyval';
+import { silencedAudioLayers } from './audioLayers';
+import { getEngine, loopBeatAt, loopBeats, nextTimeAtBeat, play, samples, secondsPerBeat, startAudio } from './controller';
 import { encodeWav } from './export';
 import { uid } from './kits';
 import { Mic, micErrorMessage } from './audio/mic';
-import { sampleKey, store, toast, updatePrefs, updateProject } from './store';
+import { currentScene, sampleKey, store, toast, updatePrefs, updateProject, updateScene } from './store';
 import { openChopEditor } from './ui/ChopEditor';
-import type { VocalPrefs } from './types';
-import { DEFAULT_GATE_DB, GATE_MARGIN_DB, gateTake, joinChunks, roomToneDb, trimRange } from './vocalMath';
+import type { AudioLayer, Layer, VocalPrefs } from './types';
+import { DEFAULT_GATE_DB, dropTake, extractFrames, GATE_MARGIN_DB, gateTake, joinChunks, roomToneDb, takeLag, takeName, trimRange } from './vocalMath';
 import type { Capture } from './audio/mic';
 
 export const DEFAULT_VOCAL_PREFS: VocalPrefs = { clean: 'light', monitor: false };
@@ -25,9 +26,11 @@ export interface VocalState {
   message: string | null;
   /** what is recording right now */
   busy: null | 'sample' | 'learning' | 'layer';
+  /** the audio layer being recorded: counting in until `punchAt` (ctx time), then one take per pass */
+  layerRec: null | { layerId: string; punchAt: number; recording: boolean; pass: number };
 }
 
-let state: VocalState = { status: 'closed', message: null, busy: null };
+let state: VocalState = { status: 'closed', message: null, busy: null, layerRec: null };
 const subs = new Set<() => void>();
 function setState(patch: Partial<VocalState>) {
   state = { ...state, ...patch };
@@ -61,9 +64,10 @@ export async function openMic(): Promise<Mic | null> {
 }
 
 export function closeMic() {
+  if (layerRec) void stopLayerTake();
   mic?.close();
   mic = null;
-  setState({ status: 'closed', message: null, busy: null });
+  setState({ status: 'closed', message: null, busy: null, layerRec: null });
 }
 
 /** Change device or cleaning: saved, and the open mic is reopened with it. */
@@ -154,3 +158,148 @@ async function finishSampleTake() {
     setState({ busy: null });
   }
 }
+
+// ---------- audio layers (ADR 0014) ----------
+
+interface LayerRec {
+  layerId: string;
+  sceneId: string;
+  cap: Capture;
+  /** ctx time of the first loop pass's start (the punch-in) */
+  punchAt: number;
+  /** seconds from a beat being scheduled to the singer's note on it reaching the capture */
+  lag: number;
+  loopSec: number;
+  bpm: number;
+  pass: number;
+  timer?: ReturnType<typeof setTimeout>;
+  unsub: () => void;
+}
+let layerRec: LayerRec | null = null;
+
+const sceneLayer = (id: string): Layer | undefined => currentScene().layers.find((l) => l.id === id);
+const patchAudio = (sceneId: string, layerId: string, fn: (a: AudioLayer) => AudioLayer) =>
+  updateScene(sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === layerId && l.audio ? { ...l, audio: fn(l.audio) } : l)) }));
+
+/**
+ * Record vocal takes into an audio layer: a new one, or more takes on `layerId`. Starts the
+ * transport if needed (the first bar is the count-in), punches in on the next bar line (or, for
+ * an existing layer, the next time the loop reaches where its takes start) and keeps one take
+ * per loop pass until you stop. The newest complete take plays.
+ */
+export async function recordLayerTake(layerId?: string) {
+  if (layerRec || state.busy) return;
+  const m = await ensureMic();
+  if (!m) return;
+  if (!store.get().ui.playing) await play();
+  const sc = currentScene();
+  const spb = secondsPerBeat();
+  const L = loopBeats(sc);
+  const now = m.ctx.currentTime;
+  let layer = layerId ? sceneLayer(layerId) : undefined;
+  let punchAt: number;
+  if (layer?.audio) {
+    punchAt = nextTimeAtBeat(layer.audio.startBeat, now + 0.15);
+  } else {
+    // the next bar line far enough ahead to start capturing before it
+    const pos = loopBeatAt(now + 0.15);
+    const nextBar = ((Math.floor(pos / 4 + 1e-6) + 1) * 4) % L;
+    punchAt = nextTimeAtBeat(nextBar, now + 0.15);
+    const n = sc.layers.filter((l) => l.audio).length + 1;
+    const fresh: Layer = {
+      id: uid(), name: `Vocal ${n}`, events: [], muted: false, solo: false, volume: 1, quantize: null,
+      audio: { sampleId: '', startBeat: nextBar, takes: [] },
+    };
+    layer = fresh;
+    updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, fresh], redo: [] }));
+  }
+  const id = layer.id;
+  const cap = await m.capture();
+  const p = store.get();
+  const lag = takeLag({
+    outputLatency: getEngine().latencyMs() / 1000,
+    calibrated: p.prefs.inputOffsetMs !== undefined ? p.prefs.inputOffsetMs / 1000 : undefined,
+    mic: m.latency,
+  });
+  silencedAudioLayers.add(id);
+  const rec: LayerRec = { layerId: id, sceneId: sc.id, cap, punchAt, lag, loopSec: L * spb, bpm: p.project.bpm, pass: 0, unsub: () => {} };
+  // anything that moves the loop under the take (stop, tempo, another scene) ends recording
+  rec.unsub = store.subscribe(() => {
+    const x = store.get();
+    if (!x.ui.playing || x.ui.sceneId !== rec.sceneId || x.project.bpm !== rec.bpm) void stopLayerTake();
+  });
+  layerRec = rec;
+  setState({ busy: 'layer', layerRec: { layerId: id, punchAt, recording: false, pass: 0 } });
+  schedulePass(rec);
+  // flip the status from counting in to recording at the punch
+  setTimeout(() => {
+    if (layerRec === rec) setState({ layerRec: { layerId: id, punchAt, recording: true, pass: 0 } });
+  }, Math.max(0, (punchAt - m.ctx.currentTime) * 1000));
+}
+
+/** Save pass `rec.pass` once its last sample (plus lag and a flush margin) has been captured. */
+function schedulePass(rec: LayerRec) {
+  const ctx = getEngine().ctx;
+  const end = rec.punchAt + (rec.pass + 1) * rec.loopSec + rec.lag + 0.15;
+  rec.timer = setTimeout(() => {
+    if (layerRec !== rec) return;
+    void savePass(rec, rec.pass);
+    rec.pass++;
+    setState({ layerRec: { layerId: rec.layerId, punchAt: rec.punchAt, recording: true, pass: rec.pass } });
+    schedulePass(rec);
+  }, Math.max(0, (end - ctx.currentTime) * 1000));
+}
+
+async function savePass(rec: LayerRec, pass: number) {
+  const sr = getEngine().ctx.sampleRate;
+  const start = Math.round((rec.punchAt + pass * rec.loopSec + rec.lag) * sr);
+  const len = Math.round(rec.loopSec * sr);
+  const data = postClean(extractFrames(rec.cap.chunks, start, len), sr);
+  // drop captured audio no pass needs any more (the next pass starts at start + len)
+  const keepFrom = start + len - sr;
+  const old = rec.cap.chunks.findIndex((c) => c.frame + c.data.length >= keepFrom);
+  if (old > 0) rec.cap.chunks.splice(0, old);
+  const layer = store.get().project.scenes.find((s) => s.id === rec.sceneId)?.layers.find((l) => l.id === rec.layerId);
+  if (!layer?.audio) return;
+  const sampleId = await saveTake(data, `${takeName(layer.name, layer.audio.takes.length)}.wav`);
+  patchAudio(rec.sceneId, rec.layerId, (a) => ({ ...a, sampleId, takes: [...a.takes, sampleId] }));
+  toast(`${layer.name}: take ${layer.audio.takes.length + 1} saved`);
+}
+
+/** Stop recording takes. A loop pass that hasn't finished is thrown away. */
+export async function stopLayerTake() {
+  const rec = layerRec;
+  if (!rec) return;
+  layerRec = null;
+  clearTimeout(rec.timer);
+  rec.unsub();
+  silencedAudioLayers.delete(rec.layerId);
+  setState({ busy: null, layerRec: null });
+  await rec.cap.stop();
+  // a new layer that never got a complete take goes away again
+  const layer = store.get().project.scenes.find((s) => s.id === rec.sceneId)?.layers.find((l) => l.id === rec.layerId);
+  if (layer?.audio && !layer.audio.takes.length) {
+    updateScene(rec.sceneId, (sc) => ({ ...sc, layers: sc.layers.filter((l) => l.id !== rec.layerId) }));
+    toast('No complete loop was recorded, so no take was kept');
+  }
+}
+
+/** Pick which take plays. */
+export function selectTake(layerId: string, sampleId: string) {
+  patchAudio(currentScene().id, layerId, (a) => (a.takes.includes(sampleId) ? { ...a, sampleId } : a));
+}
+
+/** Delete a take and its sample. The neighbouring take plays instead. */
+export async function deleteTake(layerId: string, sampleId: string) {
+  const sc = currentScene();
+  const a = sc.layers.find((l) => l.id === layerId)?.audio;
+  if (!a) return;
+  const next = dropTake(a.takes, a.sampleId, sampleId);
+  patchAudio(sc.id, layerId, (x) => ({ ...x, takes: next.takes, sampleId: next.selected ?? '' }));
+  updateProject((p) => ({ ...p, samples: p.samples.filter((x) => x.id !== sampleId) }));
+  samples.delete(sampleId);
+  await del(sampleKey(sampleId));
+}
+
+/** Open a take in the chop editor. */
+export const chopTake = (sampleId: string) => openChopEditor(sampleId);

@@ -314,6 +314,23 @@ export function positionBeats(): number {
   return beatsAt(engine.ctx.currentTime);
 }
 
+/** Seconds per beat at the current tempo. */
+export const secondsPerBeat = () => spb();
+
+/**
+ * The first ctx time at or after `after` when the loop is at `beat` (transport playing).
+ * Starts from well before `startAt`, which can run one cycle ahead of the clock.
+ */
+export function nextTimeAtBeat(beat: number, after: number): number {
+  const loop = loopBeats() * spb();
+  let t = startAt + beat * spb() - 2 * loop;
+  while (t < after - 1e-9) t += loop;
+  return t;
+}
+
+/** The loop position (beats) at ctx time `t`. */
+export const loopBeatAt = (t: number) => beatsAt(t);
+
 function beatsAt(t: number): number {
   const b = (t - startAt) / spb();
   const L = loopBeats();
