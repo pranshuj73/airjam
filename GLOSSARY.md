@@ -36,6 +36,10 @@
 - **Free loop**: A scene's first layer played with no click. The first hit starts it, Enter on the next "one" ends it, and its length sets the BPM and bar count.
 - **Note repeat**: Holding H with a pad retriggers it at the repeat rate (1/8, 1/8 triplet or 1/16), locked to the transport's grid.
 - **Accent**: A hit played with Shift held. It is louder (velocity 1) and is never humanized.
+- **Strum**: How a guitar kit's chord pad sounds its strings: one after another, low to high, a few milliseconds apart, like a downstroke.
+- **Tone** (guitar): The amp sound of a guitar kit: clean, crunch or lead. Each tone is its own instrument.
+- **Power chord**: A guitar chord of just root, fifth and octave. A guitar kit option for its chord pads.
+- **Palm mute**: A guitar kit option where the strings are damped by the picking hand, giving short, dark, chunky notes.
 - **Sidechain**: Ducking one grid when a sidechain-trigger pad (kicks by default) is hit on the other grid, so it pumps in time with the beat. Depth is set per project.
 - **Leader**: Space. Pressing it opens the which-key popup; the keys typed after it name a command (Space Space is play/stop). Backquote is the one-key play/stop.
 - **Which-key**: The popup that lists the keys you can press next after the leader, with groups (marked +) that lead to more keys.
