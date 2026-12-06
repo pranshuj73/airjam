@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FALLBACK_KEY, migrateProject, projectKey } from './harmony';
+import { FALLBACK_KEY, hintPads, migrateProject, projectKey } from './harmony';
 import type { Kit, Project } from './types';
 
 const melodic = (tonic?: string, scale?: string): Kit =>
@@ -24,5 +24,23 @@ describe('migrateProject', () => {
     expect(migrateProject(old).key).toEqual({ tonic: 'G', scale: 'mixolydian' });
     const fresh = { key: { tonic: 'C', scale: 'ionian' }, kits: [] } as unknown as Project;
     expect(migrateProject(fresh)).toBe(fresh);
+  });
+});
+
+describe('hintPads', () => {
+  it('after I, lights IV and V pads but not other I pads', () => {
+    const pads = hintPads(0); // pad 0 is the I triad
+    expect(pads).toContain(4); // IV triad
+    expect(pads).toContain(8); // V triad
+    expect(pads).not.toContain(3); // Iadd9, same degree
+    expect(pads).not.toContain(1); // vi: third-ranked move, not hinted
+  });
+  it('after V, lights I and vi', () => {
+    const pads = hintPads(8);
+    expect(pads).toEqual(expect.arrayContaining([0, 1]));
+    expect(pads).not.toContain(9); // V7, same degree
+  });
+  it('is empty for out-of-range pads', () => {
+    expect(hintPads(99)).toEqual([]);
   });
 });

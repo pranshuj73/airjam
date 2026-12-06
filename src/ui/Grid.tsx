@@ -12,6 +12,8 @@ export function Grid({ grid }: { grid: GridIndex }) {
   const lit = useStore((s) => s.ui.litPads);
   const litBy = useStore((s) => s.ui.litBy);
   const selected = useStore((s) => s.ui.selectedPad);
+  const hints = useStore((s) => s.ui.hints);
+  const showHints = useStore((s) => s.prefs.hints);
   const kit = project.kits.find((k) => k.id === project.gridKits[grid]) ?? project.kits[0];
   const key = projectKey(project);
   const labels = useMemo(() => padLabels(kit, project.chops, key), [kit, project.chops, key.tonic, key.scale]);
@@ -46,10 +48,11 @@ export function Grid({ grid }: { grid: GridIndex }) {
           const key = `${grid}:${i}`;
           const sel = selected?.grid === grid && selected.pad === i;
           const empty = kit.kind === 'user' && !kit.padChops[i];
+          const hint = showHints && hints?.grid === grid && hints.kitId === kit.id && hints.pads.includes(i);
           return (
             <button
               key={i}
-              className={`pad ${lit.includes(key) ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} kind-${kit.kind}`}
+              className={`pad ${lit.includes(key) ? 'lit' : ''} ${sel ? 'selected' : ''} ${empty ? 'empty' : ''} ${hint ? 'hint' : ''} kind-${kit.kind}`}
               onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); padDown(grid, i); }}
               onPointerUp={() => padUp(grid, i)}
               onPointerCancel={() => padUp(grid, i)}

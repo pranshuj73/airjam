@@ -125,6 +125,8 @@ export const LIVE_PARAMS: LiveParam[] = ['volume', 'filter', 'pitch', 'key', 'fx
 export type FocusTarget = { kind: 'master' } | { kind: 'grid'; grid: GridIndex } | { kind: 'layer'; layerId: string };
 
 export interface Prefs {
+  /** softly light the chord pads that sound good next */
+  hints: boolean;
   oneHandMode: boolean;
   swapHands: boolean;
   gpu: boolean;

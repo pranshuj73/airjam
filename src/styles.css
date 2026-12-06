@@ -90,6 +90,8 @@ label { display: inline-flex; gap: 6px; align-items: center; }
 /* --lit / --lit-fg are set inline from layerShade() in Grid.tsx */
 .pad.lit { background: var(--lit); color: var(--lit-fg); box-shadow: 0 0 14px var(--lit); }
 .pad.lit .key { color: var(--lit-fg); }
+/* "sounds good next": a soft ring, quieter than the lit state */
+.pad.hint:not(.lit) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--melodic) 55%, transparent); background: color-mix(in srgb, var(--melodic) 12%, var(--panel-2)); }
 
 .inspector label { margin: 4px 0; }
 .inspector > label { display: flex; }

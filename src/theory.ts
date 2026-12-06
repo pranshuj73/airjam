@@ -28,6 +28,9 @@ const LAYOUT: Slot[] = [
   { degree: 0, kind: 'seventh' }, { degree: 5, kind: 'seventh' }, { degree: 3, kind: 'add9' }, { degree: 5, kind: 'sus2' },
 ];
 
+/** Scale degree (0-based) of each chord-mode pad. */
+export const CHORD_PAD_DEGREES: readonly number[] = LAYOUT.map((s) => s.degree);
+
 function isDim(symbol: string) {
   const q = Chord.get(symbol).quality;
   return q === 'Diminished' || symbol.endsWith('m7b5') || symbol.endsWith('dim');

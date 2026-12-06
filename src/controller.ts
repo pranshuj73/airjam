@@ -4,7 +4,7 @@ import { get } from 'idb-keyval';
 import { DEFAULT_SIDECHAIN, Engine, type Bus } from './audio/engine';
 import { renderClicks } from './audio/synth';
 import { kitSignature, renderKit, uid } from './kits';
-import { projectKey } from './harmony';
+import { hintPads, projectKey } from './harmony';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
@@ -126,7 +126,8 @@ export function padDown(grid: GridIndex, pad: number) {
   const settings = kit.pads[pad];
   const voice = e.graph.trigger(kit, e.buffers.get(kit.id)?.[pad] ?? null, settings, { grid });
   flash(grid, pad, true);
-  updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
+  const hints = kit.kind === 'melodic' && kit.mode === 'chord' ? { grid, kitId: kit.id, pads: hintPads(pad) } : undefined;
+  updateUi({ selectedPad: { grid, pad }, activeGrid: grid, ...(hints && { hints }) });
   let event: PadEvent | undefined;
   const beat = heardBeats();
   const recId = s.ui.recordingLayerId;

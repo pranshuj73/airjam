@@ -26,7 +26,7 @@ export function newProject(): Project {
   };
 }
 
-export const DEFAULT_PREFS: Prefs = { oneHandMode: false, swapHands: false, gpu: true };
+export const DEFAULT_PREFS: Prefs = { hints: true, oneHandMode: false, swapHands: false, gpu: true };
 
 export type LitSource = number | 'live';
 
@@ -43,6 +43,8 @@ export interface UiState {
   litPads: string[]; // `${grid}:${pad}`
   /** who lit each pad: layer index in the scene, or 'live' for a key press / the layer being recorded */
   litBy: Record<string, LitSource>;
+  /** chord pads hinted as good next moves, after a chord-mode pad was played */
+  hints: { grid: GridIndex; kitId: string; pads: number[] } | null;
   live: LiveValues;
   liveSelected: LiveParam | null;
   focus: FocusTarget;
@@ -83,7 +85,7 @@ export const store = createStore({
   loaded: false,
   ui: {
     activeGrid: 0, selectedPad: null, sceneId: initialProject.scenes[0].id, queuedSceneId: null,
-    playing: false, recording: 'off', recordingLayerId: null, beat: 0, litPads: [], litBy: {}, live: { ...DEFAULT_LIVE }, liveSelected: null,
+    playing: false, recording: 'off', recordingLayerId: null, beat: 0, litPads: [], litBy: {}, hints: null, live: { ...DEFAULT_LIVE }, liveSelected: null,
     focus: { kind: 'master' }, camera: 'off', cameraInfo: '', modal: null, liveRecording: false, toast: null,
   },
 });
