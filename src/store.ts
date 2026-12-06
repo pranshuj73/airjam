@@ -32,6 +32,23 @@ export const DEFAULT_PREFS: Prefs = { hints: true, oneHandMode: false, swapHands
 
 export type LitSource = number | 'live';
 
+/** Panels that can own the keyboard (leader key + panel focus, ADR 0013). */
+export type PanelId = 'timeline' | 'pad' | 'mix' | 'scenes' | 'song' | 'live' | 'project';
+/** The side panels, in tab order (the timeline lives under the grids). */
+export const SIDE_PANELS: PanelId[] = ['pad', 'mix', 'scenes', 'song', 'live', 'project'];
+
+/**
+ * Keyboard mode. `play`: pads and transport keys. `leader`: Space was pressed and `seq` holds
+ * the keys typed since (which-key popup). `panel`: `panel` owns the keyboard. `palette`: the
+ * command palette's text box has it. Popups (`modal`) sit on top of any of these.
+ */
+export interface KeyboardState {
+  mode: 'play' | 'leader' | 'panel' | 'palette';
+  seq: string;
+  /** the panel that owns the keyboard (panel mode, or the one to return to after leader/palette) */
+  panel: PanelId | null;
+}
+
 export interface UiState {
   activeGrid: GridIndex;
   selectedPad: { grid: GridIndex; pad: number } | null;
@@ -59,6 +76,9 @@ export interface UiState {
   toast: string | null;
   /** arrange mode: the song step playing now, or null when not playing the arrangement */
   arrangeAt: { index: number; pass: number } | null;
+  kb: KeyboardState;
+  /** the side panel on show (one at a time, so nothing scrolls) */
+  sidePanel: PanelId;
 }
 
 export interface State {
@@ -93,6 +113,8 @@ export const store = createStore({
     playing: false, recording: 'off', recordingLayerId: null, beat: 0, litPads: [], litBy: {}, hints: null, live: { ...DEFAULT_LIVE }, liveSelected: null,
     focus: { kind: 'master' }, camera: 'off', cameraInfo: '', modal: null, liveRecording: false, toast: null,
     arrangeAt: null,
+    kb: { mode: 'play', seq: '', panel: null },
+    sidePanel: 'pad',
   },
 });
 
