@@ -1,12 +1,19 @@
 // Import & chop (#8): drag-drop or pick a file, mark chops by hand on a zoomable waveform,
 // chops auto-fill the user kit's pads, drag chops onto pads to rearrange.
+// Every action has a key too (usePanelKeys('chopEditor')): a cursor on the waveform (h/l, w/b
+// between hits, +/- zoom), s/e marks and c to make a chop, j/k through chops, p + a pad key to
+// place one. The strip at the bottom lists them.
 import { set } from 'idb-keyval';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { peaks, sliceChop } from '../audio/chops';
 import { getEngine, samples, startAudio } from '../controller';
 import { uid, userKit } from '../kits';
 import { sampleKey, store, toast, updateProject, updateUi, useStore } from '../store';
 import type { Chop, UserKit } from '../types';
+import { GRID_LABELS } from '../keymap';
+import { clamp, evenRegions, followView, hitRegions, listWindow, markRegion, nextOnset, onsetTimes, viewFor, zoomAround, type View } from './chopMath';
+import { KeyStrip } from './KeyStrip';
+import { type Binding, usePanelKeys } from './panelKeys';
 
 const MAX_SECONDS = 600;
 
@@ -49,49 +56,6 @@ function addChop(sampleId: string, start: number, end: number) {
     }),
   }));
   return chop.id;
-}
-
-const evenRegions = (duration: number, n: number): [number, number][] =>
-  Array.from({ length: n }, (_, i) => [(i * duration) / n, ((i + 1) * duration) / n]);
-
-// Find where each sound starts (energy jumps) between a and b seconds, and return up to 16 regions,
-// each running from its hit until the next hit or until the sound has faded. sensitivity is 0..1.
-function hitRegions(buf: AudioBuffer, a: number, b: number, sensitivity: number): [number, number][] {
-  const sr = buf.sampleRate, hop = 256, win = 512;
-  const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
-  const i0 = Math.floor(a * sr), i1 = Math.min(Math.floor(b * sr), buf.length - win);
-  const db: number[] = [];
-  for (let i = i0; i < i1; i += hop) {
-    let e = 0;
-    for (const d of chans) for (let j = 0; j < win; j++) e += d[i + j] * d[i + j];
-    db.push(10 * Math.log10(e / (win * chans.length) + 1e-10));
-  }
-  if (!db.length) return [];
-  const top = Math.max(...db), floor = top - 40;
-  const rise = 12 - sensitivity * 9; // dB jump over the recent level needed to count as a hit
-  const minGap = Math.round((0.06 * sr) / hop);
-  const hits: { f: number; strength: number }[] = [];
-  const at = (f: number) => (f < 0 ? -100 : db[f]);
-  for (let f = 0; f < db.length; f++) {
-    if (db[f] < floor || db[f] < at(f - 1)) continue;
-    let before = Infinity;
-    for (let k = 1; k <= 8; k++) before = Math.min(before, at(f - k)); // ~50ms back, so slow attacks count too
-    const jump = db[f] - before;
-    if (jump < rise) continue;
-    const last = hits[hits.length - 1];
-    if (last && f - last.f < minGap) { last.strength = Math.max(last.strength, jump); continue; }
-    hits.push({ f, strength: jump });
-  }
-  const kept = [...hits].sort((x, y) => y.strength - x.strength).slice(0, 16).sort((x, y) => x.f - y.f);
-  const t = (f: number) => a + (f * hop) / sr;
-  return kept.map((h, k) => {
-    const next = k + 1 < kept.length ? kept[k + 1].f : db.length;
-    let peak = h.f;
-    for (let f = h.f; f < Math.min(next, h.f + 8); f++) if (db[f] > db[peak]) peak = f;
-    let end = peak;
-    while (end < next && db[end] > db[peak] - 30) end++;
-    return [Math.max(a, t(h.f) - 0.005), Math.min(b, t(end))] as [number, number];
-  }).filter(([s, e]) => e - s > 0.03);
 }
 
 // Replace a sample's chops with the given regions, in order, on its kit's pads. Splitting again
@@ -148,15 +112,39 @@ function deleteChop(id: string) {
   }));
 }
 
-function preview(chop: Chop) {
-  const src = samples.get(chop.sampleId);
-  if (!src) return;
+/** Play a stretch of a sample (a chop's settings apply when `chop` is given). */
+function previewRange(sampleId: string, start: number, end: number, chop?: Chop) {
+  const src = samples.get(sampleId);
+  if (!src || end - start < 0.005) return;
   const ctx = getEngine().ctx;
   const node = ctx.createBufferSource();
-  node.buffer = sliceChop(ctx, src, chop);
+  node.buffer = sliceChop(ctx, src, chop ?? { id: '', sampleId, start, end, fadeIn: true, fadeOut: true, reverse: false, normalize: false });
   node.connect(getEngine().graph.master.input);
   node.start();
 }
+const preview = (chop: Chop) => previewRange(chop.sampleId, chop.start, chop.end, chop);
+
+/** Put a chop on pad `pad` of the user kit that holds it (or the sample's kit, or a new one). */
+function assignToPad(chopId: string, sampleId: string, pad: number) {
+  const p = store.get().project;
+  const holder = p.kits.find((k) => k.kind === 'user' && k.padChops.includes(chopId));
+  const kit = (holder?.kind === 'user' ? holder : undefined) ?? kitForSample(sampleId) ?? targetUserKit();
+  updateProject((pp) => ({
+    ...pp,
+    kits: pp.kits.map((k) => (k.id === kit.id && k.kind === 'user'
+      ? { ...k, padChops: k.padChops.map((c, i) => (i === pad ? chopId : c === chopId ? null : c)) }
+      : k)),
+  }));
+  toast(`Chop on pad ${pad + 1} of "${kit.name}"`);
+}
+
+/** Pad index (0..15) for a character typed on a pad key, on either grid. */
+function padForChar(ch: string): number | null {
+  const up = ch.toUpperCase();
+  for (const g of GRID_LABELS) { const i = g.indexOf(up); if (i >= 0) return i; }
+  return null;
+}
+const PAD_CHARS = [...new Set(GRID_LABELS.flat().map((k) => k.toLowerCase()))];
 
 let openOn: string | null = null;
 /** Open the chop editor showing one sample (e.g. a fresh resample). */
@@ -165,30 +153,50 @@ export function openChopEditor(sampleId: string) {
   updateUi({ modal: 'chopEditor' });
 }
 
+const CHIP_W = 92; // px per chip in the windowed chop list
+
 export function ChopEditor() {
   const project = useStore((s) => s.project);
   const [sampleId, setSampleId] = useState<string | null>(() => {
     const want = openOn; openOn = null;
     return want && project.samples.some((s) => s.id === want) ? want : project.samples[0]?.id ?? null;
   });
-  const [view, setView] = useState<[number, number]>([0, 1]);
+  const [view, setView] = useState<View>([0, 1]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ kind: 'new' | 'start' | 'end' | 'pan'; x0: number; t0: number; chopId?: string; view0?: [number, number] } | null>(null);
+  const [drag, setDrag] = useState<{ kind: 'new' | 'start' | 'end' | 'pan'; x0: number; t0: number; chopId?: string; view0?: View } | null>(null);
   const [ghost, setGhost] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
   const [slices, setSlices] = useState(16);
   const [splitMode, setSplitMode] = useState<'hits' | 'even'>('hits');
   const [sensitivity, setSensitivity] = useState(0.5);
+  // keyboard: a cursor on the waveform, s/e marks for a new chop, and "p then a pad key"
+  const [cursor, setCursor] = useState(0);
+  const [mark, setMark] = useState<{ start?: number; end?: number }>({});
+  const [assigning, setAssigning] = useState(false);
+  const [listWidth, setListWidth] = useState(800);
   const [, force] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
   const meta = project.samples.find((s) => s.id === sampleId);
   const buf = sampleId ? samples.get(sampleId) : undefined;
   const chops = project.chops.filter((c) => c.sampleId === sampleId);
   const sel = project.chops.find((c) => c.id === selected);
+  const region = markRegion(mark);
 
-  useEffect(() => { if (meta) setView([0, meta.duration]); }, [sampleId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // hits across the whole sample, for w/b (worked out once per sample and sensitivity)
+  const onsets = useMemo(() => (buf ? onsetTimes(buf, 0, buf.duration, sensitivity) : []), [buf, sensitivity]);
+
+  useEffect(() => { if (meta) { setView([0, meta.duration]); setCursor(0); setMark({}); } }, [sampleId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void startAudio().then(() => force((n) => n + 1)); }, []);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setListWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // draw
   useEffect(() => {
@@ -205,7 +213,8 @@ export function ChopEditor() {
       g.fillStyle = ch.id === selected ? css.getPropertyValue('--chop-sel') : css.getPropertyValue('--chop');
       g.fillRect(x(ch.start), 0, x(ch.end) - x(ch.start), h);
     }
-    if (ghost) { g.fillStyle = css.getPropertyValue('--chop-sel'); g.fillRect(x(ghost[0]), 0, x(ghost[1]) - x(ghost[0]), h); }
+    const pending = ghost ?? region;
+    if (pending) { g.fillStyle = css.getPropertyValue('--chop-sel'); g.fillRect(x(pending[0]), 0, x(pending[1]) - x(pending[0]), h); }
     const pk = peaks(buf, a, b, Math.floor(w));
     g.fillStyle = css.getPropertyValue('--wave');
     for (let i = 0; i < w; i++) {
@@ -215,7 +224,123 @@ export function ChopEditor() {
     g.fillStyle = css.getPropertyValue('--fg');
     g.font = `${11 * devicePixelRatio}px system-ui`;
     chops.forEach((ch) => g.fillText(String(project.chops.indexOf(ch) + 1), x(ch.start) + 4, 14 * devicePixelRatio));
+    // marks (dashed) and the keyboard cursor
+    const dpr = devicePixelRatio;
+    g.fillStyle = css.getPropertyValue('--acc-2');
+    for (const m of [mark.start, mark.end]) if (m !== undefined) for (let y = 0; y < h; y += 6 * dpr) g.fillRect(x(m), y, dpr, 3 * dpr);
+    g.fillStyle = css.getPropertyValue('--fg');
+    g.fillRect(x(cursor) - dpr / 2, 0, dpr, h);
   });
+
+  // ---------- keyboard ----------
+
+  const dur = buf?.duration ?? 0;
+  const moveTo = (t: number) => {
+    const nt = clamp(t, 0, dur);
+    setCursor(nt);
+    setView((v) => followView(v, nt, dur));
+  };
+  const selectChop = (c: Chop | undefined) => {
+    if (!c) return;
+    setSelected(c.id);
+    if (c.sampleId !== sampleId) setSampleId(c.sampleId);
+    const d = samples.get(c.sampleId)?.duration ?? dur;
+    setCursor(c.start);
+    setView((v) => (c.sampleId === sampleId && c.start >= v[0] && c.end <= v[1] ? v : viewFor(c.start, c.end, d)));
+  };
+  const stepChop = (dir: 1 | -1) => {
+    const all = project.chops;
+    if (!all.length) return;
+    const i = all.findIndex((c) => c.id === selected);
+    selectChop(all[i < 0 ? (dir > 0 ? 0 : all.length - 1) : clamp(i + dir, 0, all.length - 1)]);
+  };
+  const stepSample = (dir: 1 | -1) => {
+    const ss = project.samples;
+    if (!ss.length) return;
+    const i = ss.findIndex((s) => s.id === sampleId);
+    setSampleId(ss[(i + dir + ss.length) % ss.length].id);
+    setSelected(null);
+  };
+  const createFromMark = () => {
+    if (!sampleId || !region) { toast('Mark a start (s) and an end (e) first'); return; }
+    setSelected(addChop(sampleId, region[0], region[1]));
+    setMark({});
+  };
+  const setEdge = (edge: 'start' | 'end') => {
+    if (!sel) return;
+    const other = edge === 'start' ? sel.end : sel.start;
+    patchChop(sel.id, { start: Math.min(cursor, other), end: Math.max(cursor, other) });
+  };
+  const autoChop = () => {
+    if (!meta || !buf) return;
+    applySplit(meta.id, meta.name, buf.duration, splitMode === 'hits' ? hitRegions(buf, view[0], view[1], sensitivity) : evenRegions(buf.duration, slices));
+  };
+  const adjustSplit = (dir: 1 | -1) => {
+    if (splitMode === 'hits') setSensitivity((v) => Math.round(clamp(v + dir * 0.05, 0, 1) * 100) / 100);
+    else setSlices((n) => clamp(n + dir, 1, 16));
+  };
+  const toggle = (k: 'fadeIn' | 'fadeOut' | 'reverse' | 'normalize') => { if (sel) patchChop(sel.id, { [k]: !sel[k] }); };
+  const kit = meta ? kitForSample(meta.id) : undefined;
+  const load = (g: 0 | 1) => { if (kit) loadKit(kit.id, g); else toast('Chop this sample first to make a kit'); };
+
+  usePanelKeys('chopEditor', (): Binding[] => {
+    if (assigning) {
+      const done = (pad: number | null) => { setAssigning(false); if (pad !== null && sel) assignToPad(sel.id, sel.sampleId, pad); };
+      return [
+        ...PAD_CHARS.flatMap((c) => [c, c.toUpperCase()]).map((c): Binding => ({ key: c, label: 'assign to pad', run: () => done(padForChar(c)), hidden: true })),
+        { key: 'Enter', label: 'cancel', run: () => done(null) },
+        { key: 'Backspace', label: 'cancel', run: () => done(null) },
+      ];
+    }
+    const span = view[1] - view[0];
+    const b: Binding[] = [
+      { key: 'h', label: 'cursor', group: 'move', run: () => moveTo(cursor - span * 0.01), repeat: true },
+      { key: 'l', label: 'cursor', group: 'move', run: () => moveTo(cursor + span * 0.01), repeat: true },
+      { key: 'ArrowLeft', label: 'cursor', group: 'move', run: () => moveTo(cursor - span * 0.01), repeat: true },
+      { key: 'ArrowRight', label: 'cursor', group: 'move', run: () => moveTo(cursor + span * 0.01), repeat: true },
+      { key: 'H', label: 'cursor ×10', group: 'move', run: () => moveTo(cursor - span * 0.1), repeat: true },
+      { key: 'L', label: 'cursor ×10', group: 'move', run: () => moveTo(cursor + span * 0.1), repeat: true },
+      { key: 'w', label: 'next/prev hit', group: 'move', run: () => { const t = nextOnset(onsets, cursor, 1); if (t !== null) moveTo(t); }, repeat: true },
+      { key: 'b', label: 'next/prev hit', group: 'move', run: () => { const t = nextOnset(onsets, cursor, -1); if (t !== null) moveTo(t); }, repeat: true },
+      { key: 'g', label: 'start/end', group: 'move', run: () => moveTo(0) },
+      { key: 'G', label: 'start/end', group: 'move', run: () => moveTo(dur) },
+      { key: '+', label: 'zoom in/out', group: 'view', run: () => setView((v) => zoomAround(v, cursor, 0.5, dur)), repeat: true },
+      { key: '=', label: 'zoom in/out', group: 'view', run: () => setView((v) => zoomAround(v, cursor, 0.5, dur)), repeat: true },
+      { key: '-', label: 'zoom in/out', group: 'view', run: () => setView((v) => zoomAround(v, cursor, 2, dur)), repeat: true },
+      { key: 'z', label: 'zoom to chop', group: 'view', run: () => { const r = sel ? [sel.start, sel.end] : region; if (r) setView(viewFor(r[0], r[1], dur)); } },
+      { key: 'Z', label: 'whole sample', group: 'view', run: () => setView([0, dur]) },
+      { key: 's', label: 'mark start/end', group: 'chop', run: () => setMark((m) => ({ ...m, start: cursor })) },
+      { key: 'e', label: 'mark start/end', group: 'chop', run: () => setMark((m) => ({ ...m, end: cursor })) },
+      { key: 'c', label: 'make chop', group: 'chop', run: createFromMark },
+      { key: 'Enter', label: 'make chop', group: 'chop', run: createFromMark },
+      { key: 'j', label: 'next/prev chop', group: 'chop', run: () => stepChop(1), repeat: true },
+      { key: 'k', label: 'next/prev chop', group: 'chop', run: () => stepChop(-1), repeat: true },
+      { key: 'a', label: 'hear chop', group: 'listen', run: () => { if (sel) preview(sel); else if (region && sampleId) previewRange(sampleId, region[0], region[1]); } },
+      { key: 'A', label: 'hear from cursor', group: 'listen', run: () => { if (sampleId) previewRange(sampleId, cursor, Math.min(dur, cursor + 8, Math.max(view[1], cursor + 0.5))); } },
+      { key: 'i', label: 'import audio', group: 'sample', run: () => fileInput.current?.click() },
+      { key: '[', label: 'prev/next sample', group: 'sample', run: () => stepSample(-1) },
+      { key: ']', label: 'prev/next sample', group: 'sample', run: () => stepSample(1) },
+      { key: 'm', label: splitMode === 'hits' ? 'auto-chop by hits' : 'auto-chop evenly', group: 'auto', run: () => setSplitMode((m) => (m === 'hits' ? 'even' : 'hits')) },
+      { key: '<', label: splitMode === 'hits' ? 'sensitivity' : 'slices', group: 'auto', run: () => adjustSplit(-1), repeat: true },
+      { key: '>', label: splitMode === 'hits' ? 'sensitivity' : 'slices', group: 'auto', run: () => adjustSplit(1), repeat: true },
+      { key: 'C', label: 'auto-chop', group: 'auto', run: autoChop },
+      { key: 'o', label: 'load kit left/right', group: 'kit', run: () => load(0) },
+      { key: 'O', label: 'load kit left/right', group: 'kit', run: () => load(1) },
+    ];
+    if (sel) b.push(
+      { key: 'S', label: 'chop start/end here', group: 'edit', run: () => setEdge('start') },
+      { key: 'E', label: 'chop start/end here', group: 'edit', run: () => setEdge('end') },
+      { key: 'x', label: 'delete chop', group: 'edit', run: () => { deleteChop(sel.id); setSelected(null); } },
+      { key: 'r', label: 'reverse', group: 'edit', run: () => toggle('reverse') },
+      { key: 'f', label: 'fade in/out', group: 'edit', run: () => toggle('fadeIn') },
+      { key: 'F', label: 'fade in/out', group: 'edit', run: () => toggle('fadeOut') },
+      { key: 'N', label: 'normalize', group: 'edit', run: () => toggle('normalize') },
+      { key: 'p', label: 'put on pad…', group: 'edit', run: () => setAssigning(true) },
+    );
+    return b;
+  });
+
+  // ---------- pointer ----------
 
   const timeAt = (clientX: number) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -226,6 +351,7 @@ export function ChopEditor() {
     if (!buf) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const t = timeAt(e.clientX);
+    setCursor(clamp(t, 0, buf.duration));
     const tol = ((view[1] - view[0]) / canvas.current!.clientWidth) * 6;
     if (e.button === 1 || e.shiftKey) return setDrag({ kind: 'pan', x0: e.clientX, t0: t, view0: view });
     for (const c of chops) {
@@ -273,11 +399,7 @@ export function ChopEditor() {
       const na = Math.min(Math.max(0, a + dt), buf.duration - (b - a));
       return setView([na, na + (b - a)]);
     }
-    const k = Math.exp(e.deltaY * 0.002);
-    const span = Math.min(buf.duration, Math.max(0.05, (b - a) * k));
-    let na = t - ((t - a) / (b - a)) * span;
-    na = Math.min(Math.max(0, na), buf.duration - span);
-    setView([na, na + span]);
+    setView(zoomAround(view, t, Math.exp(e.deltaY * 0.002), buf.duration));
   };
 
   const onFiles = async (files: FileList | null) => {
@@ -288,10 +410,17 @@ export function ChopEditor() {
     }
   };
 
+  // the chop list never scrolls: show the chips that fit around the selected one
+  const fit = Math.max(2, Math.floor(listWidth / CHIP_W) - 2);
+  const selIndex = project.chops.findIndex((c) => c.id === selected);
+  const win = listWindow(project.chops.length, fit, selIndex);
+  const fmt = (t: number) => t.toFixed(3);
+
   return (
     <div className="modal-backdrop" onClick={() => updateUi({ modal: null })}>
       <div
         className={`modal chop-editor ${over ? 'drop' : ''}`}
+        data-panel="chopEditor"
         onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
@@ -302,7 +431,7 @@ export function ChopEditor() {
           <button onClick={() => updateUi({ modal: null })} aria-label="Close">✕</button>
         </header>
         <div className="row">
-          <label className="file-btn">Import audio…<input type="file" accept="audio/*" multiple onChange={(e) => onFiles(e.target.files)} hidden /></label>
+          <label className="file-btn">Import audio…<input ref={fileInput} type="file" accept="audio/*" multiple onChange={(e) => onFiles(e.target.files)} hidden /></label>
           <select value={sampleId ?? ''} onChange={(e) => setSampleId(e.target.value || null)} aria-label="Sample">
             {!project.samples.length && <option value="">No samples yet</option>}
             {project.samples.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.duration.toFixed(1)}s)</option>)}
@@ -317,13 +446,13 @@ export function ChopEditor() {
             </select>
             {splitMode === 'hits' ? (<>
               <label title="Higher finds quieter, softer hits">Sensitivity <input type="range" min={0} max={1} step={0.05} value={sensitivity} onChange={(e) => setSensitivity(+e.target.value)} /></label>
-              <button className="primary" onClick={() => applySplit(meta.id, meta.name, buf.duration, hitRegions(buf, view[0], view[1], sensitivity))}>Auto-chop</button>
-              <span className="hint">finds up to 16 sounds in the visible part ({view[0].toFixed(1)}–{view[1].toFixed(1)}s) · zoom to the bit you want · replaces this sample's chops</span>
+              <button className="primary" onClick={autoChop}>Auto-chop</button>
+              <span className="hint">finds up to 16 sounds in the visible part ({view[0].toFixed(1)}–{view[1].toFixed(1)}s) · replaces this sample's chops</span>
             </>) : (<>
               <input type="number" min={1} max={16} value={slices} aria-label="Number of slices"
                 onChange={(e) => setSlices(Math.min(16, Math.max(1, Math.round(Number(e.target.value)) || 1)))} style={{ width: '4em' }} />
               <span>chops</span>
-              <button className="primary" onClick={() => applySplit(meta.id, meta.name, buf.duration, evenRegions(buf.duration, slices))}>Split</button>
+              <button className="primary" onClick={autoChop}>Split</button>
               <span className="hint">{(buf.duration / slices).toFixed(3)}s each · replaces this sample's chops</span>
             </>)}
           </div>
@@ -337,13 +466,18 @@ export function ChopEditor() {
           onPointerUp={onPointerUp}
           onWheel={onWheel}
         />
-        <p className="hint">Drag to mark a chop · drag a chop's edge to adjust · click a chop to hear it · scroll to zoom · shift-drag to pan.
-          {buf && <> View {view[0].toFixed(2)}–{view[1].toFixed(2)}s <button onClick={() => setView([0, buf.duration])}>Zoom out</button></>}</p>
+        <p className="chop-status">
+          {assigning
+            ? <span className="assigning">Put chop {selIndex + 1} on which pad? Press its pad key (⏎ cancels)</span>
+            : <>cursor <b>{fmt(cursor)}s</b> · view {view[0].toFixed(2)}–{view[1].toFixed(2)}s
+              {(mark.start !== undefined || mark.end !== undefined) && <> · mark <b>{mark.start !== undefined ? fmt(mark.start) : '…'}–{mark.end !== undefined ? fmt(mark.end) : '…'}</b>{region ? ' (c makes the chop)' : ''}</>}
+              {' '}· drag to mark · drag an edge to adjust · scroll to zoom · shift-drag to pan</>}
+        </p>
 
         {sel && (
           <div className="row chop-tools">
-            <b>Chop {project.chops.indexOf(sel) + 1}</b>
-            <span>{sel.start.toFixed(3)}–{sel.end.toFixed(3)}s</span>
+            <b>Chop {selIndex + 1}</b>
+            <span>{fmt(sel.start)}–{fmt(sel.end)}s</span>
             <label><input type="checkbox" checked={sel.fadeIn} onChange={(e) => patchChop(sel.id, { fadeIn: e.target.checked })} /> Fade in</label>
             <label><input type="checkbox" checked={sel.fadeOut} onChange={(e) => patchChop(sel.id, { fadeOut: e.target.checked })} /> Fade out</label>
             <label><input type="checkbox" checked={sel.reverse} onChange={(e) => patchChop(sel.id, { reverse: e.target.checked })} /> Reverse</label>
@@ -353,33 +487,35 @@ export function ChopEditor() {
           </div>
         )}
 
-        <h3>All chops <span className="hint">drag onto a user-kit pad</span></h3>
-        <div className="chip-list">
-          {project.chops.map((c, i) => (
+        <h3>All chops <span className="hint">drag onto a user-kit pad, or select one and press p then a pad key</span></h3>
+        <div className="chip-list" ref={list}>
+          {win.start > 0 && <span className="chip more">‹ {win.start} more</span>}
+          {project.chops.slice(win.start, win.end).map((c, j) => (
             <span
               key={c.id}
               className={`chip ${c.id === selected ? 'sel' : ''}`}
               draggable
               onDragStart={(e) => e.dataTransfer.setData('text/airjam-chop', c.id)}
-              onClick={() => { setSampleId(c.sampleId); setSelected(c.id); preview(c); }}
+              onClick={() => { selectChop(c); preview(c); }}
             >
-              {i + 1} · {(c.end - c.start).toFixed(2)}s
+              {win.start + j + 1} · {(c.end - c.start).toFixed(2)}s
             </span>
           ))}
+          {win.end < project.chops.length && <span className="chip more">{project.chops.length - win.end} more ›</span>}
           {!project.chops.length && <span className="hint">No chops yet.</span>}
         </div>
 
         {meta && (() => {
-          const kit = kitForSample(meta.id);
           const on = (g: 0 | 1) => kit && project.gridKits[g] === kit.id;
           return (
             <footer className="modal-actions">
               <span className="hint">{kit ? `Kit "${kit.name}" · ${on(0) ? 'on left grid' : on(1) ? 'on right grid' : 'not loaded'}` : 'Split or chop this sample to make a kit'}</span>
-              <button className="primary" onClick={() => kit && loadKit(kit.id, 0)} disabled={!kit || on(0)}>Load on left grid</button>
-              <button className="primary" onClick={() => kit && loadKit(kit.id, 1)} disabled={!kit || on(1)}>Load on right grid</button>
+              <button className="primary" onClick={() => load(0)} disabled={!kit || on(0)}>Load on left grid</button>
+              <button className="primary" onClick={() => load(1)} disabled={!kit || on(1)}>Load on right grid</button>
             </footer>
           );
         })()}
+        <KeyStrip owner="chopEditor" />
       </div>
     </div>
   );
