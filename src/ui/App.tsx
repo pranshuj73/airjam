@@ -15,6 +15,7 @@ import { Live } from './Live';
 import { Mixer } from './Mixer';
 import { Scenes } from './Scenes';
 import { Song } from './Song';
+import { Vocals } from './Vocals';
 import { Timeline } from './Timeline';
 import { INSTRUMENT_IDS, instrumentName, instrumentSustain } from '../audio/synth';
 
@@ -224,6 +225,7 @@ export function App() {
           <Mixer />
           <Scenes />
           <Song />
+          <Vocals />
         </div>
       </main>
       {chop && <ChopEditor />}
