@@ -1,5 +1,5 @@
 // Layer timeline under the grids: one lane per layer, hits drawn across the loop, shared playhead.
-import { loopBeats, patchLayer, redoLayer, removeLayer, setFocus, undoLayer } from '../controller';
+import { loopBeats, quantizedTime, patchLayer, redoLayer, removeLayer, setFocus, undoLayer } from '../controller';
 import { currentScene, useStore } from '../store';
 import { memo, useEffect, useRef } from 'react';
 import type { PadEvent, QuantizeGrid } from '../types';
@@ -56,7 +56,7 @@ export function Timeline() {
               </div>
               <div className="tl-lane">
                 {bars.map((left, i) => <span key={i} className="bar" style={{ left }} />)}
-                <LaneHits events={l.events} loop={L} color={color} />
+                <LaneHits events={l.events} quantize={l.quantize} loop={L} color={color} />
               </div>
             </div>
           );
@@ -76,7 +76,7 @@ function Playhead({ loop }: { loop: number }) {
 }
 
 /** A lane's hits on one canvas: x = time in the loop, y = which of the 32 pads. Redrawn only when its inputs change. */
-const LaneHits = memo(function LaneHits({ events, loop, color }: { events: PadEvent[]; loop: number; color: string }) {
+const LaneHits = memo(function LaneHits({ events, quantize, loop, color }: { events: PadEvent[]; quantize: QuantizeGrid; loop: number; color: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
@@ -90,7 +90,7 @@ const LaneHits = memo(function LaneHits({ events, loop, color }: { events: PadEv
       g.fillStyle = color;
       const rowH = Math.max(2, h / 32);
       for (const ev of events) {
-        const t = ev.time % loop;
+        const t = quantizedTime(ev, { quantize }, loop);
         const x = (t / loop) * w;
         const len = Math.max(3, (Math.min(ev.dur, loop - t) / loop) * w);
         g.fillRect(x, ((ev.grid * 16 + ev.pad) / 32) * h, len, rowH);
@@ -100,6 +100,6 @@ const LaneHits = memo(function LaneHits({ events, loop, color }: { events: PadEv
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [events, loop, color]);
+  }, [events, quantize, loop, color]);
   return <canvas ref={ref} className="hits" aria-hidden />;
 });

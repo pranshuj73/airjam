@@ -126,11 +126,12 @@ export function padDown(grid: GridIndex, pad: number) {
   flash(grid, pad, true);
   updateUi({ selectedPad: { grid, pad }, activeGrid: grid });
   let event: PadEvent | undefined;
-  const beat = positionBeats();
+  const beat = heardBeats();
   const recId = s.ui.recordingLayerId;
-  if (s.ui.recording === 'on' && recId) {
+  if (recId && isRecordingNow()) {
     event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25 };
     const ev = event;
+    justPlayed.push({ ev, until: e.ctx.currentTime + loopBeats() * spb() / 2 });
     updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
   }
   held.set(key, { voice, event, startBeat: beat });
@@ -147,7 +148,7 @@ export function padUp(grid: GridIndex, pad: number) {
   const recId = store.get().ui.recordingLayerId;
   if (h.event && recId) {
     const loop = loopBeats();
-    const dur = Math.max(0.0625, ((positionBeats() - h.startBeat) % loop + loop) % loop);
+    const dur = Math.max(0.0625, ((heardBeats() - h.startBeat) % loop + loop) % loop);
     const ev = h.event;
     updateScene(store.get().ui.sceneId, (sc) => ({
       ...sc,
@@ -182,17 +183,51 @@ export const loopBeats = (sc: Scene = currentScene()) => sc.bars * 4;
 
 export function positionBeats(): number {
   if (!store.get().ui.playing || !engine) return 0;
-  const b = (engine.ctx.currentTime - startAt) / spb();
+  return beatsAt(engine.ctx.currentTime);
+}
+
+function beatsAt(t: number): number {
+  const b = (t - startAt) / spb();
   const L = loopBeats();
   return ((b % L) + L) % L;
 }
+
+/**
+ * Loop position of what the player is hearing right now. Sound scheduled at ctx time t
+ * reaches the speakers about `outputLatency` later, so a hit played in time with the clicks
+ * arrives that much late on the ctx clock. Record hits at the heard position instead.
+ */
+function heardBeats(): number {
+  if (!store.get().ui.playing || !engine) return 0;
+  return beatsAt(engine.ctx.currentTime - engine.latencyMs() / 1000);
+}
+
+/** A hit this close before the first downbeat counts as on it (players often rush beat 1). */
+const COUNT_IN_GRACE_BEATS = 0.5;
+
+/** Recording, or close enough to the end of the count-in that a hit belongs to the layer. */
+function isRecordingNow(): boolean {
+  const s = store.get();
+  if (s.ui.recording === 'on') return true;
+  if (s.ui.recording !== 'countin' || !engine) return false;
+  return engine.ctx.currentTime - engine.latencyMs() / 1000 >= startAt - COUNT_IN_GRACE_BEATS * spb();
+}
+
+/**
+ * Hits just recorded into the live layer. You already heard them when you played them, so
+ * playback skips them until the loop comes round again (no flam when a slightly early hit
+ * snaps forward onto a grid line the scheduler hasn't reached yet).
+ */
+let justPlayed: { ev: PadEvent; until: number }[] = [];
+const isJustPlayed = (ev: PadEvent, now: number) =>
+  justPlayed.some((j) => j.until > now && j.ev.grid === ev.grid && j.ev.pad === ev.pad && j.ev.kitId === ev.kitId && j.ev.time === ev.time);
 
 function audibleLayers(sc: Scene): Layer[] {
   const solo = sc.layers.some((l) => l.solo);
   return sc.layers.filter((l) => !l.muted && (!solo || l.solo));
 }
 
-export function quantizedTime(ev: PadEvent, l: Layer, loop: number) {
+export function quantizedTime(ev: PadEvent, l: Pick<Layer, 'quantize'>, loop: number) {
   if (!l.quantize) return ev.time;
   const step = 4 / l.quantize;
   return (Math.round(ev.time / step) * step) % loop;
@@ -208,6 +243,7 @@ function tick() {
 
   // Count-in finished?
   if (s.ui.recording === 'countin' && now >= startAt) updateUi({ recording: 'on' });
+  if (justPlayed.length) justPlayed = justPlayed.filter((j) => j.until > now);
 
   while (scheduledUntil < end) {
     const L = loopBeats(sc);
@@ -234,6 +270,7 @@ function tick() {
         for (const ev of l.events) {
           const t = startAt + quantizedTime(ev, l, L) * beatDur;
           if (t < from || t >= to) continue;
+          if (raw.id === s.ui.recordingLayerId && isJustPlayed(ev, now)) continue;
           const kit = s.project.kits.find((k) => k.id === ev.kitId);
           if (!kit) continue;
           const pad = kit.pads[ev.pad];
