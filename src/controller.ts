@@ -174,14 +174,14 @@ export function padUp(grid: GridIndex, pad: number) {
   if (h.free) h.free.end = getEngine().ctx.currentTime;
   const kit = kitOnGrid(store.get().project, grid);
   if (h.voice && kit.pads[pad].mode === 'hold') getEngine().graph.stopVoice(h.voice);
-  const recId = store.get().ui.recordingLayerId;
-  if (h.event && recId) {
+  // the hit may have outlived the take (recording stops after one pass), so update it wherever it is
+  if (h.event) {
     const loop = loopBeats();
     const dur = Math.max(0.0625, ((heardBeats() - h.startBeat) % loop + loop) % loop);
     const ev = h.event;
     updateScene(store.get().ui.sceneId, (sc) => ({
       ...sc,
-      layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
+      layers: sc.layers.map((l) => (l.events.includes(ev) ? { ...l, events: l.events.map((x) => (x === ev ? { ...x, dur } : x)) } : l)),
     }));
   }
 }
@@ -438,6 +438,11 @@ function tick() {
 
   // Count-in finished?
   if (s.ui.recording === 'countin' && now >= punchAt) updateUi({ recording: 'on' });
+  // one pass per take: stop once the loop (as heard) comes back round, so a layer never overdubs itself
+  if (s.ui.recording === 'on' && s.ui.recordingLayerId && now - inputLatency() >= punchAt + loopBeats(currentScene(s)) * beatDur) {
+    stopRecording();
+    toast('Take recorded: press record again for another layer');
+  }
   if (justPlayed.length) justPlayed = justPlayed.filter((j) => j.until > now);
 
   while (scheduledUntil < end) {
