@@ -263,7 +263,7 @@ function fireRepeat(r: Repeater, t: number, beat?: number) {
   const queued: Repeater['queued'][number] = { t, voice };
   r.queued.push(queued);
   const recId = s.ui.recordingLayerId;
-  if (!recId || !s.ui.playing || s.ui.recording === 'off' || (s.ui.recording === 'countin' && t < startAt - 0.01)) return;
+  if (!recId || !s.ui.playing || s.ui.recording === 'off' || (s.ui.recording === 'countin' && t < punchAt - 0.01)) return;
   const ev: PadEvent = {
     grid: r.grid, kitId: kit.id, pad: r.pad, time: beat ?? beatsAt(t), dur: Math.min(0.25, 0.5 / repeatRate()),
     vel: r.accent ? ACCENT_VEL : DEFAULT_VEL,
@@ -300,6 +300,7 @@ export function cycleBank(dir: 1 | -1, grid: GridIndex = store.get().ui.activeGr
 // ---------- transport / looper (#6) ----------
 
 let startAt = 0; // ctx time of beat 0 of the current loop cycle
+let punchAt = 0; // ctx time recording starts (end of the count-in, or the next bar when already playing)
 let scheduledUntil = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 const LOOKAHEAD = 0.12;
@@ -394,7 +395,7 @@ function isRecordingNow(): boolean {
   const s = store.get();
   if (s.ui.recording === 'on') return true;
   if (s.ui.recording !== 'countin' || !engine) return false;
-  return engine.ctx.currentTime - inputLatency() >= startAt - COUNT_IN_GRACE_BEATS * spb();
+  return engine.ctx.currentTime - inputLatency() >= punchAt - COUNT_IN_GRACE_BEATS * spb();
 }
 
 /**
@@ -428,7 +429,7 @@ function tick() {
   const beatDur = spb();
 
   // Count-in finished?
-  if (s.ui.recording === 'countin' && now >= startAt) updateUi({ recording: 'on' });
+  if (s.ui.recording === 'countin' && now >= punchAt) updateUi({ recording: 'on' });
   if (justPlayed.length) justPlayed = justPlayed.filter((j) => j.until > now);
 
   while (scheduledUntil < end) {
@@ -534,6 +535,7 @@ export async function toggleRecord() {
   if (!s.ui.playing) {
     // 1-bar count-in, then the loop starts
     startAt = e.ctx.currentTime + 0.05 + 4 * spb();
+    punchAt = startAt;
     scheduledUntil = e.ctx.currentTime + 0.05;
     const wasMetronome = s.project.metronome;
     if (!wasMetronome) updateProject((p) => ({ ...p, metronome: true }));
@@ -545,7 +547,9 @@ export async function toggleRecord() {
     // during count-in, startAt is in the future: tick only clicks until then
     preRoll();
   } else {
-    updateUi({ recording: 'on' });
+    // punch in at the top of the loop, so every new layer starts from the timeline's beginning
+    punchAt = nextTimeAtBeat(0, e.ctx.currentTime);
+    updateUi({ recording: 'countin' });
   }
 }
 
