@@ -5,7 +5,7 @@ import { INSTRUMENT_IDS, instrumentName } from '../audio/synth';
 import { isGuitar } from '../audio/guitar';
 import { melodicKit, userKit } from '../kits';
 import { updateProject, updateUi, useStore } from '../store';
-import type { ArpSettings, InstrumentId, Kit, PadSettings } from '../types';
+import type { ArpSettings, InstrumentId, Kit, PadSettings, QuantizeGrid } from '../types';
 import { usePanelKeys } from './panelKeys';
 import { padBindings } from './padKeys';
 
@@ -51,6 +51,12 @@ export function Inspector() {
     <section className="panel inspector" data-panel="pad">
       <h2>Kit · {grid === 0 ? 'left' : 'right'} grid</h2>
       <label>Name <input value={kit.name} onChange={(e) => patchKit(kit.id, (k) => ({ ...k, name: e.target.value }))} /></label>
+      <label title="Snap grid a new layer uses when this kit plays its first hit. Change a recorded layer's snap in the timeline.">Snap
+        <select value={kit.quantize === undefined ? 16 : kit.quantize ?? ''}
+          onChange={(e) => patchKit(kit.id, (k) => ({ ...k, quantize: (e.target.value === '' ? null : +e.target.value) as QuantizeGrid }))}>
+          <option value={16}>1/16</option><option value={8}>1/8</option><option value={4}>1/4</option><option value="">off</option>
+        </select>
+      </label>
 
       {kit.kind === 'melodic' && (
         <>

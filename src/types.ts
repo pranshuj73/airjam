@@ -21,6 +21,8 @@ interface KitBase {
   id: string;
   name: string;
   pads: PadSettings[]; // always 16
+  /** snap grid a new layer takes when this kit plays its first hit (missing = 1/16) */
+  quantize?: QuantizeGrid;
 }
 
 export interface DrumKit extends KitBase {

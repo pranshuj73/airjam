@@ -157,9 +157,8 @@ export function padDown(grid: GridIndex, pad: number, accent = false) {
   const recId = s.ui.recordingLayerId;
   if (recId && isRecordingNow()) {
     event = { grid, kitId: kit.id, pad, time: beat, dur: 0.25, vel: accent ? ACCENT_VEL : DEFAULT_VEL };
-    const ev = event;
-    justPlayed.push({ ev, until: e.ctx.currentTime + loopBeats() * spb() / 2 });
-    updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
+    justPlayed.push({ ev: event, until: e.ctx.currentTime + loopBeats() * spb() / 2 });
+    addRecorded(recId, event, kit);
   }
   held.set(key, { voice, event, startBeat: beat });
 }
@@ -270,7 +269,16 @@ function fireRepeat(r: Repeater, t: number, beat?: number) {
   };
   justPlayed.push({ ev, until: t + loopBeats() * spb() / 2 });
   queued.ev = ev; queued.layerId = recId;
-  updateScene(s.ui.sceneId, (sc) => ({ ...sc, layers: sc.layers.map((l) => (l.id === recId ? { ...l, events: [...l.events, ev] } : l)) }));
+  addRecorded(recId, ev, kit);
+}
+
+/** Append a recorded hit; a layer's first hit sets its snap grid to that kit's default. */
+function addRecorded(layerId: string, ev: PadEvent, kit: Kit) {
+  updateScene(store.get().ui.sceneId, (sc) => ({
+    ...sc,
+    layers: sc.layers.map((l) => (l.id !== layerId ? l
+      : { ...l, events: [...l.events, ev], ...(l.events.length === 0 && { quantize: kit.quantize === undefined ? 16 : kit.quantize }) })),
+  }));
 }
 
 // ---------- banks & grids ----------
