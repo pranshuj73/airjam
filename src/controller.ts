@@ -11,6 +11,7 @@ import { playAudioPass, silencedAudioLayers, stopAudioLayers, trackLive } from '
 import { prepareArpNotes, scheduleArpHold, startLiveArp, stopLiveArp } from './arpPlayer';
 import { currentScene, type LitSource, sampleKey, store, toast, updateProject, updateScene, updateUi } from './store';
 import { LIVE_PARAMS } from './types';
+import { cursorLayer } from './timelineEdit';
 import type { FocusTarget, GridIndex, Kit, Layer, LiveParam, PadEvent, Project, Scene } from './types';
 
 let engine: Engine | null = null;
@@ -439,7 +440,7 @@ function tick() {
   // Count-in finished?
   if (s.ui.recording === 'countin' && now >= punchAt) updateUi({ recording: 'on' });
   // one pass per take: stop once the loop (as heard) comes back round, so a layer never overdubs itself
-  if (s.ui.recording === 'on' && s.ui.recordingLayerId && now - inputLatency() >= punchAt + loopBeats(currentScene(s)) * beatDur) {
+  if (s.ui.recording === 'on' && s.ui.recordingLayerId && !overdubbing && now - inputLatency() >= punchAt + loopBeats(currentScene(s)) * beatDur) {
     stopRecording();
     toast('Take recorded: press record again for another layer');
   }
@@ -531,20 +532,37 @@ export function stop() {
 
 export const togglePlay = () => (store.get().ui.playing ? stop() : play());
 
-export async function toggleRecord() {
+/** Overdubbing: recording into an existing layer, pass after pass, until stopped. */
+let overdubbing = false;
+
+/**
+ * Start or stop recording. A normal take is a new layer, one loop pass long. `overdub` records
+ * into the timeline's selected layer (or the last one) instead and keeps going until stopped.
+ */
+export async function toggleRecord(overdub = false) {
   const s = store.get();
   if (s.ui.recording === 'free') return finishFreeLoop();
   if (s.ui.recording !== 'off') return stopRecording();
   await startAudio();
   const e = getEngine();
   const sc = currentScene();
-  if (s.prefs.freeLoop && !s.ui.playing && sc.layers.length === 0) return startFreeLoop();
-  const layer: Layer = {
-    id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
-    quantize: 16,
-  };
-  updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, layer], redo: [] }));
-  updateUi({ recordingLayerId: layer.id });
+  let layerId: string;
+  if (overdub) {
+    const target = cursorLayer(sc.layers.filter((l) => !l.audio), s.ui.selectedLayerId);
+    if (!target) { toast('Nothing to overdub yet: record a layer first'); return; }
+    layerId = target.id;
+    toast(`Overdubbing ${target.name}: press Enter to stop`);
+  } else {
+    if (s.prefs.freeLoop && !s.ui.playing && sc.layers.length === 0) return startFreeLoop();
+    const layer: Layer = {
+      id: uid(), name: `Layer ${sc.layers.length + 1}`, events: [], muted: false, solo: false, volume: 1,
+      quantize: 16,
+    };
+    updateScene(sc.id, (x) => ({ ...x, layers: [...x.layers, layer], redo: [] }));
+    layerId = layer.id;
+  }
+  overdubbing = overdub;
+  updateUi({ recordingLayerId: layerId });
   if (!s.ui.playing) {
     // 1-bar count-in, then the loop starts
     startAt = e.ctx.currentTime + 0.05 + 4 * spb();

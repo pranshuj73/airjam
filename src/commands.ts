@@ -138,6 +138,7 @@ export const COMMANDS: Command[] = [
   // transport
   { id: 'play', title: 'Play / stop', group: 'transport', leader: ' ', key: '`', run: () => void togglePlay() },
   { id: 'record', title: 'Record a layer / stop recording', group: 'record', leader: 'rr', key: 'Enter', run: () => void toggleRecord() },
+  { id: 'overdub', title: 'Overdub the selected layer / stop', group: 'record', leader: 'ro', key: 'Shift+Enter', run: () => void toggleRecord(true) },
   { id: 'free', title: 'Free first loop (no click) on/off', group: 'record', leader: 'rf', run: flip('Free first loop', () => !!store.get().prefs.freeLoop, (v) => updatePrefs({ freeLoop: v })) },
   { id: 'click', title: 'Metronome click on/off', group: 'record', leader: 'rc', run: flip('Click', () => store.get().project.metronome, (v) => updateProject((p) => ({ ...p, metronome: v }))) },
   { id: 'tap', title: 'Tap tempo', group: 'record', leader: 'rt', key: 'B', run: tapTempo },

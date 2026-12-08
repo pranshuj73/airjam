@@ -125,6 +125,7 @@ export function useKeyboard() {
       if (e.code === 'KeyH') { e.preventDefault(); setRepeatHeld(true); return; }
       if (isEsc(e)) return;
       if (e.repeat) return;
+      if (e.code === 'Enter' && e.shiftKey) { e.preventDefault(); void toggleRecord(true); return; }
       const fn = PLAY_KEYS[e.code];
       if (fn) { e.preventDefault(); fn(); }
     };
