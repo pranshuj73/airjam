@@ -583,8 +583,10 @@ function finishFreeLoop() {
   const t0 = hits[0].t;
   const length = now - t0;
   if (length < 0.8) { toast('That loop was too short. Press Enter on the “one” after your idea'); return; }
-  const { bars, bpm } = inferLoop(length, hits.map((h) => h.t - t0));
-  const beatsPerSec = (bars * 4) / length;
+  const { bars, bpm: guess } = inferLoop(length, hits.map((h) => h.t - t0));
+  // a whole-number tempo: the grid then holds steady instead of following the exact Enter press
+  const bpm = Math.round(guess);
+  const beatsPerSec = bpm / 60;
   const sc = currentScene();
   const layer: Layer = {
     id: uid(), name: 'Layer 1', muted: false, solo: false, volume: 1, quantize: 16,
